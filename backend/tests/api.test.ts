@@ -5,11 +5,13 @@
  *   npm test
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
-import { config } from '../src/config/env.js';
+import { config, parseDatabaseUrl } from '../src/config/env.js';
 import { maybeOne, pool, query } from '../src/db/pool.js';
 import { hashPassword } from '../src/utils/security.js';
 
@@ -860,9 +862,18 @@ describe('publishing workflow & public visibility', () => {
     const photo = await maybeOne<{ key: string }>('SELECT file_key AS key FROM photos ORDER BY id DESC LIMIT 1');
     const image = await fetch(`${base}/uploads/${photo!.key}`);
     assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/webp');
+    assert.match(image.headers.get('cache-control') ?? '', /immutable/, 'browsers and a CDN may keep a photo for good');
     assert.equal(image.headers.get('cross-origin-resource-policy'), 'cross-origin', 'photos can be shown by a frontend on another origin');
     const missing = await fetch(`${base}/uploads/missing-photo.webp`);
     assert.equal(missing.status, 404);
+    assert.doesNotMatch(missing.headers.get('cache-control') ?? '', /immutable/, 'a missing photo is not cached for good');
+    const escape = await fetch(`${base}/uploads/..%2F.env`);
+    assert.ok([403, 404].includes(escape.status), `a path out of the uploads is refused (got ${escape.status})`);
+
+    const live = await fetch(`${base}/api/health/live`);
+    assert.equal(live.status, 200);
+    assert.deepEqual(await live.json(), { status: 'ok' }, 'the platform health check needs no database');
 
     const page = await fetch(`${base}/map`);
     assert.equal(page.status, 404, 'the API serves no web pages');
@@ -979,10 +990,19 @@ describe('profile photos & branding', () => {
     assert.equal((await contributor.client.form('/api/account/avatar', bad)).status, 400);
     assert.equal((await anon.form('/api/account/avatar', await imageForm())).status, 401);
 
+    // The image lives where UPLOAD_STORAGE says – and only there.
+    const key = (second.data.user.avatarUrl as string).replace('/uploads/', '');
+    const inDatabase = async () => (await maybeOne('SELECT 1 FROM stored_files WHERE key = $1', [key])) !== null;
+    const onDisk = () => fs.existsSync(path.join(config.uploadDir, key));
+    assert.equal(await inDatabase(), config.uploadStorage === 'database');
+    assert.equal(onDisk(), config.uploadStorage === 'disk');
+
     const removed = await contributor.client.del('/api/account/avatar');
     assert.equal(removed.status, 200);
     assert.equal(removed.data.user.avatarUrl, null);
     assert.equal((await fetch(`${base}${second.data.user.avatarUrl as string}`)).status, 404);
+    assert.equal(await inDatabase(), false, 'a removed photo is deleted from the database');
+    assert.equal(onDisk(), false, 'and from the uploads folder');
   });
 
   /** Red left half, blue right half. With orientation 6 the photo is shown rotated (red on top, blue below). */
@@ -1059,5 +1079,32 @@ describe('profile photos & branding', () => {
     assert.equal(reset.status, 200);
     assert.equal((await anon.get('/api/config')).data.logoUrl, null);
     assert.equal((await fetch(`${base}${set.data.logoUrl as string}`)).status, 404, 'the old logo file is deleted');
+  });
+});
+describe('deployment configuration', () => {
+  test("a Neon connection string is read, and its pooled address replaced by the direct one", () => {
+    const neon = parseDatabaseUrl(
+      'postgresql://neondb_owner:p%40ss%3Aword@ep-cool-river-a1b2c3d4-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require',
+    );
+    assert.deepEqual(neon, {
+      host: 'ep-cool-river-a1b2c3d4.ap-southeast-1.aws.neon.tech',
+      port: 5432,
+      database: 'neondb',
+      user: 'neondb_owner',
+      password: 'p@ss:word',
+      ssl: 'verify',
+      switchedFromPooler: true,
+    });
+    const plain = parseDatabaseUrl('postgres://app@db.example.org:6543/arborgis');
+    assert.deepEqual([plain.host, plain.port, plain.database, plain.password, plain.ssl, plain.switchedFromPooler], ['db.example.org', 6543, 'arborgis', '', undefined, false]);
+    assert.equal(parseDatabaseUrl('postgresql://u:p@my-pooler.example.org/db').host, 'my-pooler.example.org', 'only Neon addresses are changed');
+    assert.equal(parseDatabaseUrl('postgresql://u:p@localhost/db?sslmode=disable').ssl, 'off');
+    assert.equal(parseDatabaseUrl('postgresql://u:p@localhost/db?sslmode=no-verify').ssl, 'no-verify');
+    assert.throws(() => parseDatabaseUrl('mysql://u:p@localhost/db'), /postgresql:\/\//);
+    assert.throws(
+      () => parseDatabaseUrl('postgresql://u:top-secret@localhost/bad-name'),
+      (err: Error) => /letters, digits and underscores/.test(err.message) && !err.message.includes('top-secret'),
+      'errors never repeat the password',
+    );
   });
 });

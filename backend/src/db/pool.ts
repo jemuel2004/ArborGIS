@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { config } from '../config/env.js';
+import { config, type SslMode } from '../config/env.js';
 
 // Return BIGINT (counts, audit ids) and NUMERIC as JS numbers – all values used here fit safely.
 pg.types.setTypeParser(pg.types.builtins.INT8, (v) => Number(v));
@@ -7,17 +7,36 @@ pg.types.setTypeParser(pg.types.builtins.NUMERIC, (v) => Number(v));
 // Keep DATE as 'YYYY-MM-DD' strings so calendar dates never shift with the server time zone.
 pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
 
-export function poolConfig(database = config.db.database): pg.PoolConfig {
+/** The server to connect to: this app's database, or another one (copying data to the cloud). */
+export interface ConnectionTarget {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  ssl: SslMode;
+}
+
+/** TLS for pg: `verify` checks the certificate against the host name (managed databases such as Neon). */
+export function sslOptions(mode: SslMode): pg.PoolConfig['ssl'] {
+  if (mode === 'verify') return { rejectUnauthorized: true };
+  if (mode === 'no-verify') return { rejectUnauthorized: false };
+  return undefined;
+}
+
+export function poolConfig(database = config.db.database, target: ConnectionTarget = config.db): pg.PoolConfig {
   return {
-    host: config.db.host,
-    port: config.db.port,
+    host: target.host,
+    port: target.port,
     database,
-    user: config.db.user,
-    password: config.db.password || undefined,
-    ssl: config.db.ssl ? { rejectUnauthorized: false } : undefined,
+    user: target.user,
+    password: target.password || undefined,
+    ssl: sslOptions(target.ssl),
     max: config.db.poolMax,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 8_000,
+    // Room for a database that scales to zero when idle (Neon) to start again.
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true,
     statement_timeout: 30_000,
     application_name: 'arborgis',
     // Calendar logic (today, "recorded on" dates, monitoring due dates) follows Philippine time.
@@ -63,25 +82,59 @@ export async function tx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<
   }
 }
 
-/** Translates low-level connection failures into actionable messages. */
-export function describeConnectionError(err: unknown): string {
+/**
+ * Translates low-level connection failures into actionable messages. `setting` names where the connection details
+ * come from (DATABASE_URL on a hosting platform, backend/.env otherwise). Never includes the password.
+ */
+export function describeConnectionError(
+  err: unknown,
+  target: ConnectionTarget = config.db,
+  setting = config.db.fromUrl ? 'DATABASE_URL' : null,
+): string {
   const e = err as { code?: string; message?: string };
-  const target = `${config.db.user}@${config.db.host}:${config.db.port}/${config.db.database}`;
+  const where = `${target.user}@${target.host}:${target.port}/${target.database}`;
+  const message = e.message ?? String(err);
+  if (/certificate|self[- ]signed/i.test(message)) {
+    return `The database's SSL certificate could not be verified (${where}). If your provider uses its own certificates, set DB_SSL=no-verify.`;
+  }
+  if (/does not support SSL|SSL off|insecure|sslmode/i.test(message)) {
+    return `The database at ${target.host} ${/does not support SSL/i.test(message) ? 'does not accept SSL – remove sslmode or set DB_SSL=false' : 'requires SSL – add ?sslmode=require to the connection string or set DB_SSL=true'}.`;
+  }
+  if (setting) {
+    // A connection string from a hosting dashboard: point at the string, not at local PostgreSQL.
+    switch (e.code) {
+      case 'ENOTFOUND':
+      case 'EAI_AGAIN':
+        return `Cannot find the database server "${target.host}". Check the host name in ${setting}.`;
+      case 'ECONNREFUSED':
+      case 'ETIMEDOUT':
+        return `Cannot reach the database at ${target.host}:${target.port}. Check ${setting} and that the database is running.`;
+      case '28P01':
+      case '28000':
+        return `The database rejected the user name or password in ${setting}. Copy the connection string again from your provider.`;
+      case '3D000':
+        return `Database "${target.database}" does not exist. Check the database name at the end of ${setting}.`;
+      default:
+        return /SASL|password/.test(message) ? `${setting} has no password.` : `Database error for ${where}: ${message}`;
+    }
+  }
   switch (e.code) {
     case 'ECONNREFUSED':
-      return `Cannot reach PostgreSQL at ${config.db.host}:${config.db.port}. Is the PostgreSQL service running?`;
+      return `Cannot reach PostgreSQL at ${target.host}:${target.port}. Is the PostgreSQL service running?`;
+    case 'ENOTFOUND':
+      return `Cannot find the database server "${target.host}". Check DB_HOST in backend/.env.`;
     case '28P01':
-      return `PostgreSQL rejected the password for "${config.db.user}". Set DB_PASSWORD in backend/.env to the password you use in pgAdmin.`;
+      return `PostgreSQL rejected the password for "${target.user}". Set DB_PASSWORD in backend/.env to the password you use in pgAdmin.`;
     case '3D000':
-      return `Database "${config.db.database}" does not exist yet. Run: npm run db:setup`;
+      return `Database "${target.database}" does not exist yet. Run: npm run db:setup`;
     case '28000':
-      return /role .+ does not exist/.test(e.message ?? '')
-        ? `The PostgreSQL user "${config.db.user}" does not exist. Check DB_USER in backend/.env (normally postgres).`
-        : `PostgreSQL refused the connection for ${target} (check pg_hba.conf and DB_USER).`;
+      return /role .+ does not exist/.test(message)
+        ? `The PostgreSQL user "${target.user}" does not exist. Check DB_USER in backend/.env (normally postgres).`
+        : `PostgreSQL refused the connection for ${where} (check pg_hba.conf and DB_USER).`;
     default:
-      if (e.message?.includes('SASL') || e.message?.includes('password')) {
-        return `PostgreSQL requires a password for "${config.db.user}". Set DB_PASSWORD in backend/.env.`;
+      if (message.includes('SASL') || message.includes('password')) {
+        return `PostgreSQL requires a password for "${target.user}". Set DB_PASSWORD in backend/.env.`;
       }
-      return `Database error for ${target}: ${e.message ?? String(err)}`;
+      return `Database error for ${where}: ${message}`;
   }
 }

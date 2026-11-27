@@ -11,7 +11,7 @@ import { maybeOne, one, pool, query, tx, type Db } from '../db/pool.js';
 import { audit } from '../services/audit.js';
 import { cropFrom, removeUpload, singleImageUpload, storeSquareImage } from '../services/photos.js';
 import { HttpError, badRequest, conflict, currentUser, requireAuth } from '../utils/http.js';
-import { authLimiter, uploadLimiter } from '../middleware/rate-limit.js';
+import { accountLoginLimiter, authLimiter, uploadLimiter } from '../middleware/rate-limit.js';
 import { generatePassword, getDummyHash, hashPassword, verifyPassword } from '../utils/security.js';
 import { avatarUrl, createSession, destroySession, revokeUserSessions } from '../services/session.js';
 
@@ -55,7 +55,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
   res.status(201).json({ user: await loadSessionUser(userId) });
 });
 
-authRouter.post('/login', authLimiter, async (req, res) => {
+authRouter.post('/login', authLimiter, accountLoginLimiter, async (req, res) => {
   const input = loginSchema.parse(req.body);
   const row = await maybeOne<{ id: number; passwordHash: string; isActive: boolean }>(
     `SELECT id, password_hash AS "passwordHash", is_active AS "isActive" FROM users WHERE email = $1`,

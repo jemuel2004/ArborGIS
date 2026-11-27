@@ -391,8 +391,9 @@ On a server that other people use, ArborGIS should not sign in as the all-powerf
 3. Continue with [Step 5](#step-5-create-the-arborgis-database). The setup works without superuser rights: it reports
    `Database "arborgis" already exists.` and creates everything inside it.
 
-For a database on another computer, also set `DB_HOST` (and `DB_SSL=true` if that server requires SSL); that
-server's `pg_hba.conf` must allow the connection.
+For a database on another computer, also set `DB_HOST` (and `DB_SSL=true` if that server requires SSL, or
+`DB_SSL=no-verify` if it uses its own certificates); that server's `pg_hba.conf` must allow the connection. For a
+cloud database such as Neon, see [deployment.md](deployment.md).
 
 ## Appendix C: Recover the ArborGIS administrator password
 

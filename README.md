@@ -249,8 +249,10 @@ Set `E2E_API_URL` when the API runs on another address, as in production.
 
 ## Deployment
 
-Build and host the two parts separately – for example the API on Render or your own server and the static site on
-Netlify, Vercel or Cloudflare Pages. The step-by-step guide, environment variables and the recommended domain layout are
+The repository is ready for a free three-part setup: the website on **Vercel** ([`vercel.json`](vercel.json)), the
+API on **Render** ([`render.yaml`](render.yaml)) and the database – photos included – on **Neon**. Vercel forwards
+`/api` and `/uploads` to Render, so sign-in works in every browser, and `npm run db:copy-to-cloud` copies this
+computer's data and photos to Neon. The step-by-step guide, the environment variables and other hosting options are
 in **[docs/deployment.md](docs/deployment.md)**.
 
 ## Project structure
@@ -262,7 +264,7 @@ backend/                     Express API (deploy on a Node.js host)
   src/db/                    connection pool, migrator, seeds, CLI
   src/middleware/            CORS and origin check, rate limits, error handler
   src/routes/                one router per module (species, trees, sites, events, articles, layers, stats …)
-  src/services/              publishing rules, tree visibility, sessions, audit log, photos, trait index
+  src/services/              publishing rules, tree visibility, sessions, audit log, photos and their storage, trait index
   src/utils/                 HTTP errors, password hashing, CSV
   tests/                     API integration tests
 frontend/                    React app (deploy as a static site)
@@ -278,4 +280,6 @@ shared/                      Zod schemas, constants, types, geodesy and ecology 
 docs/                        PostgreSQL setup, deployment
 data/open-data/              real open data ready to import (GBIF tree observations, province boundaries) – see its README
 scripts/                     start.ps1 / stop.ps1 behind "Start ArborGIS.bat" and "Stop ArborGIS.bat" (Windows)
+vercel.json  render.yaml     hosting settings for the website (Vercel) and the API (Render)
+.node-version                Node.js version for deployments (24)
 ```

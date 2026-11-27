@@ -15,6 +15,15 @@ import { HttpError, badRequest, currentUser, requireAuth, requireRole } from '..
 
 export const systemRouter = Router();
 
+/**
+ * Liveness for the hosting platform's health checks (Render calls it every few seconds). It does not touch the
+ * database, so a database that scales to zero when idle (Neon) is not kept awake by the checks.
+ */
+systemRouter.get('/health/live', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ status: 'ok' });
+});
+
 systemRouter.get('/health', async (_req, res) => {
   const started = Date.now();
   try {

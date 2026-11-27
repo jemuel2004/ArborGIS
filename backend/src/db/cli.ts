@@ -7,8 +7,10 @@
  *   status      show connection details, migrations and row counts
  *   demo:clear  remove the demo data set
  *   admin-password  set a new password for the administrator (recovery when it is lost)
+ *   copy-to-cloud   copy this database and its photos to CLOUD_DATABASE_URL (e.g. Neon)   [--replace]
  */
 import { config } from '../config/env.js';
+import { copyToCloud } from './copy-to-cloud.js';
 import { createDatabase, migrate, migrationStatus } from './migrate.js';
 import { describeConnectionError, pool, query } from './pool.js';
 import { clearDemo, seedDemo } from './seed/demo.js';
@@ -76,8 +78,12 @@ async function main(): Promise<void> {
       log('Resetting the administrator password…');
       await resetAdminPassword(log);
       break;
+    case 'copy-to-cloud':
+      log('Copying ArborGIS to the cloud database…');
+      await copyToCloud(log, { replace: flags.includes('--replace') });
+      break;
     default:
-      log('Usage: tsx server/db/cli.ts <create|migrate|seed|setup|status|demo:clear|admin-password> [--demo]');
+      log('Usage: tsx src/db/cli.ts <create|migrate|seed|setup|status|demo:clear|admin-password|copy-to-cloud> [--demo] [--replace]');
       process.exitCode = command === 'help' ? 0 : 1;
   }
 }

@@ -7,6 +7,7 @@ import { apiLimiter } from './middleware/rate-limit.js';
 import { cors, originCheck, requestId } from './middleware/security.js';
 import { apiRouter } from './routes/index.js';
 import { loadSession } from './services/session.js';
+import { uploadsHandler } from './services/storage.js';
 
 /**
  * The ArborGIS API: JSON under /api and uploaded photos under /uploads – nothing else.
@@ -15,7 +16,7 @@ import { loadSession } from './services/session.js';
 export function createApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', config.trustProxy ? 1 : false);
+  app.set('trust proxy', config.trustProxy);
 
   app.use(requestId);
   app.use(cors);
@@ -27,26 +28,13 @@ export function createApp(): express.Express {
         directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
       },
       crossOriginEmbedderPolicy: false,
-      strictTransportSecurity: config.trustProxy ? undefined : false,
+      strictTransportSecurity: config.trustProxy !== false ? undefined : false,
     }),
   );
   app.use(compression());
 
-  // Uploaded photos: random file names, so they can be cached forever. The frontend may show them from another origin.
-  app.use(
-    '/uploads',
-    express.static(config.uploadDir, {
-      index: false,
-      fallthrough: false,
-      immutable: true,
-      maxAge: '365d',
-      setHeaders: (res) => {
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
-      },
-    }),
-  );
+  // Uploaded photos (from the uploads folder or the database – UPLOAD_STORAGE): random file names, cached forever.
+  app.use('/uploads', uploadsHandler());
 
   app.use('/api', apiLimiter, express.json({ limit: '1mb' }), originCheck, loadSession, apiRouter);
 

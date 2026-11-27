@@ -5,7 +5,7 @@
   "description": "ArborGIS web app – the Public Portal and the Admin Panel. Builds to static files that any web host can serve.",
   "type": "module",
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=22.22.0 <25"
   },
   "scripts": {
     "dev": "vite",

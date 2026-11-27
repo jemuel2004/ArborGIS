@@ -5,7 +5,7 @@
   "description": "ArborGIS REST API – Express and PostgreSQL. Deployable on its own; serves JSON and uploaded photos only.",
   "type": "module",
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=22.22.0 <25"
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
@@ -20,6 +20,7 @@
     "db:status": "tsx src/db/cli.ts status",
     "db:demo:clear": "tsx src/db/cli.ts demo:clear",
     "db:admin-password": "tsx src/db/cli.ts admin-password",
+    "db:copy-to-cloud": "tsx src/db/cli.ts copy-to-cloud",
     "db:migrate:prod": "node dist/backend/src/db/cli.js migrate"
   },
   "dependencies": {

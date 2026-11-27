@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import multer from 'multer';
 import sharp, { type OutputInfo } from 'sharp';
 import { z } from 'zod';
@@ -8,6 +6,7 @@ import { MAX_PHOTOS_PER_UPLOAD, type PhotoPart } from '../../../shared/constants
 import { config } from '../config/env.js';
 import { query, type Db } from '../db/pool.js';
 import { badRequest, parseJsonField } from '../utils/http.js';
+import { deleteFiles, saveFile } from './storage.js';
 
 const ACCEPTED_TYPES = /^image\/(jpeg|png|webp|gif|avif|heic|heif|tiff)$/;
 
@@ -80,15 +79,13 @@ export async function storeSquareImage(buffer: Buffer, size = 640, crop?: Square
     throw badRequest('The file is not a readable image. Please choose a JPEG, PNG or WebP image.');
   }
   const key = `${randomUUID()}.webp`;
-  await ensureUploadDir();
-  await fs.writeFile(path.join(config.uploadDir, key), data);
+  await saveFile(key, data);
   return key;
 }
 
 /** Deletes one stored file (ignores files that are already gone). */
 export async function removeUpload(key: string | null | undefined): Promise<void> {
-  if (!key) return;
-  await fs.rm(path.join(config.uploadDir, path.basename(key)), { force: true }).catch(() => undefined);
+  await deleteFiles([key]);
 }
 
 /** Single data-file upload (CSV / GeoJSON) kept in memory, field name "file". */
@@ -114,10 +111,6 @@ export const PHOTO_JSON = (a = 'p') =>
 /** SQL for the thumbnail URL of a species' main reference photo (a whole-tree photo first), or NULL – species alias `a`. */
 export const SPECIES_THUMB_SQL = (a = 's') =>
   `(SELECT '/uploads/' || ph.thumb_key FROM photos ph WHERE ph.species_id = ${a}.id ORDER BY (ph.part = 'whole') DESC, ph.id LIMIT 1)`;
-
-export async function ensureUploadDir(): Promise<void> {
-  await fs.mkdir(config.uploadDir, { recursive: true });
-}
 
 /**
  * Decodes the upload (rejecting anything that is not a real image), applies EXIF orientation, strips all
@@ -149,20 +142,18 @@ export async function storeImage(buffer: Buffer): Promise<StoredImage> {
     height: main.info.height,
     bytes: main.info.size,
   };
-  await ensureUploadDir();
-  await fs.writeFile(path.join(config.uploadDir, image.fileKey), main.data);
-  await fs.writeFile(path.join(config.uploadDir, image.thumbKey), thumb);
+  try {
+    await saveFile(image.fileKey, main.data);
+    await saveFile(image.thumbKey, thumb);
+  } catch (err) {
+    await deleteFiles([image.fileKey, image.thumbKey]); // no half-stored image
+    throw err;
+  }
   return image;
 }
 
 export async function removeStoredImages(images: { fileKey: string; thumbKey: string }[]): Promise<void> {
-  await Promise.all(
-    images.flatMap((img) =>
-      [img.fileKey, img.thumbKey].map((key) =>
-        fs.rm(path.join(config.uploadDir, path.basename(key)), { force: true }).catch(() => undefined),
-      ),
-    ),
-  );
+  await deleteFiles(images.flatMap((img) => [img.fileKey, img.thumbKey]));
 }
 
 /**

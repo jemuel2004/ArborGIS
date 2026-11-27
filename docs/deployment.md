@@ -1,106 +1,192 @@
 # Deploying ArborGIS
 
-ArborGIS has two parts that you deploy separately, plus the database:
+The recommended setup uses three free services. The repository already contains their configuration:
+
+| Part | Service | Configured by |
+| --- | --- | --- |
+| Website (Public Portal + Admin Panel, `frontend/`) | **Vercel** | [`vercel.json`](../vercel.json) |
+| API (`backend/`) | **Render** | [`render.yaml`](../render.yaml), [`.node-version`](../.node-version) |
+| Database (PostgreSQL), **photos included** | **Neon** | the API's migrations |
 
 ```
-  Visitors & staff ──► frontend/  (static website: Public Portal + Admin Panel)
-                            │  fetch /api/…, images /uploads/…   (VITE_API_URL)
-                            ▼
-                       backend/   (Express API, Node.js) ──► PostgreSQL
-                            └── uploads folder (photos) on a persistent disk
+  Visitors ──► Vercel  https://arborgis.vercel.app        the website
+                 │  /api/*  and  /uploads/*  are forwarded (rewrites in vercel.json)
+                 ▼
+               Render  https://arborgis-api.onrender.com   the API ──► Neon  PostgreSQL + photos
 ```
 
-- **frontend** – a static site (HTML, JS, CSS). It can be hosted on Netlify, Vercel, Cloudflare Pages, any web server,
-  or a CDN. It contains no secrets: the only setting it needs is the API address, `VITE_API_URL`.
-- **backend** – a Node.js server. It holds every secret (database password, Pl@ntNet key) in its own environment
-  variables and decides what each user may see and do. It needs a disk that survives restarts for uploaded photos.
-- **PostgreSQL 13+** – any managed or self-hosted server.
+Why it is built this way:
 
-Both parts are built from the same repository (npm workspaces). Run commands from the repository root.
+- **The browser only talks to Vercel.** Vercel forwards `/api` and `/uploads` to Render, so the sign-in cookie
+  belongs to the website's own address and works in every browser. If the browser called `onrender.com` directly,
+  Safari and Firefox would block that "third-party" cookie and signing in would fail there.
+- **Photos are stored in the database.** Render's free plan wipes its disk on every restart and deploy, so the
+  API keeps uploaded photos in Neon (`UPLOAD_STORAGE=database`). Vercel's CDN caches them, so they load quickly.
+- **No secrets in the website.** The database connection and the Pl@ntNet key exist only in Render's settings.
+
+Before you start, the code must be on GitHub (`main` branch), and you need free accounts on
+[neon.com](https://neon.com), [render.com](https://render.com) and [vercel.com](https://vercel.com). The easiest way
+to sign up for each is **Continue with GitHub**.
 
 ---
 
-## 1. Choose how the two parts reach each other
+## Step 1 – Database on Neon
 
-Sign-in uses a session cookie set by the API. Browsers only send that cookie if the layout allows it, so decide first:
+1. In Neon, click **New project**:
+   - **Name:** `ArborGIS`
+   - **Postgres version:** the same as this computer's (`npm run db:status` shows it, for example 18).
+   - **Region:** *AWS Asia Pacific (Singapore)* – the closest to the Philippines, and the same region as the API.
+2. Open **Connect**, turn **off** *Connection pooling*, and copy the connection string. It looks like
+   `postgresql://neondb_owner:…@ep-….ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+   (If you copy the pooled one by mistake, ArborGIS switches to the direct address by itself.)
+   Treat it like a password: it opens your database.
+3. Fill the database. Choose one:
 
-| Layout | Example | Settings | Works in all browsers? |
-| --- | --- | --- | --- |
-| **A. Subdomains of one domain** (recommended) | `arborgis.example.ph` + `api.arborgis.example.ph` | `VITE_API_URL=https://api.arborgis.example.ph`, `CORS_ORIGINS=https://arborgis.example.ph`, `COOKIE_SAMESITE=lax` | Yes |
-| **B. One address with a proxy** | `arborgis.example.ph` forwards `/api/*` and `/uploads/*` to the API | `VITE_API_URL` empty, `CORS_ORIGINS=https://arborgis.example.ph`, `COOKIE_SAMESITE=lax` | Yes |
-| **C. Two unrelated domains** | `arborgis.vercel.app` + `arborgis-api.onrender.com` | as A, but `COOKIE_SAMESITE=none` (HTTPS required) | **No** – Safari and Firefox block these "third-party" cookies, so signing in fails there. Use only for testing, or add a custom domain (layout A). |
+   **a. Copy everything from this computer** (recommended) – accounts, species, tree records, map layers, articles,
+   events and every photo. On this computer, add the connection string to `backend/.env`:
 
-In every layout, visitors can browse the Public Portal without signing in; only signing in depends on the cookie.
-
----
-
-## 2. Database
-
-1. Create a PostgreSQL database (for example on Render, Neon, Supabase, or your own server). Note the host, port,
-   database name, user and password. Managed services usually require `DB_SSL=true`.
-2. The first time, create the tables, the starter species catalog and the first administrator from your computer
-   (set the `DB_*` and `SEED_ADMIN_*` values of the new database in `backend/.env` or in the terminal):
-
-   ```powershell
-   npm ci
-   npm run db:migrate
-   npm run db:seed
+   ```
+   CLOUD_DATABASE_URL=postgresql://neondb_owner:…@ep-….aws.neon.tech/neondb?sslmode=require
    ```
 
-   With an empty `SEED_ADMIN_PASSWORD`, a strong password is generated and printed **once** – store it safely.
-   After that, every deployment applies new migrations automatically (see the pre-deploy command below).
+   Then, from the repository root:
 
-See [postgresql-setup.md](postgresql-setup.md) for local PostgreSQL and pgAdmin 4.
+   ```powershell
+   npm run db:copy-to-cloud
+   ```
+
+   It brings this computer's database up to date, copies it in one transaction (if anything fails, Neon is left
+   unchanged), copies the photos, and compares the row counts. It refuses to overwrite a Neon database that already
+   has tables; `npm run db:copy-to-cloud -- --replace` overwrites it (everything in Neon is lost). Everyone signs in
+   with the same email and password as on this computer.
+
+   **b. Start empty** – tables, the starter species catalog and a first administrator:
+
+   ```powershell
+   $env:DATABASE_URL = '<the connection string>'
+   npm run db:migrate
+   npm run db:seed
+   Remove-Item Env:DATABASE_URL
+   ```
+
+   The administrator's password is printed **once** – store it safely.
+
+## Step 2 – API on Render
+
+1. In Render, click **New → Blueprint**, connect GitHub and choose the ArborGIS repository. Render reads
+   `render.yaml` and shows one web service, **arborgis-api** (free plan, Singapore).
+2. Fill in the values it asks for:
+
+   | Setting | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the Neon connection string from step 1 |
+   | `CORS_ORIGINS` | the website's address, e.g. `https://arborgis.vercel.app` (fix it in step 4 if Vercel gives another one) |
+   | `PLANTNET_API_KEY` | optional – your Pl@ntNet key for photo identification; leave empty to hide that feature |
+
+   Everything else is already set in `render.yaml`: `NODE_ENV=production`, `UPLOAD_STORAGE=database`,
+   `TRUST_PROXY=all` (requests arrive through Vercel), `COOKIE_SAMESITE=lax`, Node 24.
+3. Click **Deploy Blueprint**. The first build takes a few minutes. Database migrations run at the end of every
+   build (the free plan has no separate pre-deploy step).
+4. Open `https://arborgis-api.onrender.com/api/health`. It should show `"status":"ok"` and `"database":"ok"`.
+
+**Check the address.** The service's address is at the top of its page in Render. If it is not exactly
+`https://arborgis-api.onrender.com` (Render adds letters when a name is taken), replace that address in the two
+`/api` and `/uploads` rewrites of [`vercel.json`](../vercel.json), then commit and push.
+
+## Step 3 – Website on Vercel
+
+1. In Vercel, click **Add New → Project** and import the ArborGIS repository.
+2. Leave every setting as it is – **Root Directory** stays `./`, and the build settings come from `vercel.json`.
+   No environment variables are needed: `VITE_API_URL` stays empty because the API is reached through the
+   website's own address.
+3. Click **Deploy**. When it finishes, open the address Vercel shows (for example `https://arborgis.vercel.app`).
+
+## Step 4 – Connect the two
+
+If the website's address differs from what you entered as `CORS_ORIGINS` in step 2, open the service in Render →
+**Environment**, set `CORS_ORIGINS` to the exact address (no `/` at the end) and save; Render redeploys by itself.
+To add your own domain later, add it in Vercel (**Settings → Domains**) and list it in `CORS_ORIGINS` too
+(separate addresses with commas).
+
+## Check the deployment
+
+1. The home page shows numbers, species photos and the map. The browser console shows no errors.
+2. Sign in as an administrator: you land on the **Admin Panel** (`/admin`).
+3. Add a photo to a record, then open the record in a private window: the photo shows.
+4. Optional – the automated browser check, from this computer:
+
+   ```powershell
+   $env:E2E_BASE_URL = 'https://arborgis.vercel.app'
+   $env:E2E_EMAIL = '<administrator email>'; $env:E2E_PASSWORD = '<password>'
+   npm run test:e2e
+   ```
+
+   It registers and then deletes a temporary contributor account, and creates and deletes a temporary species.
+
+## Updating
+
+Push to `main` on GitHub. Vercel rebuilds the website; Render rebuilds the API (only when `backend/`, `shared/` or
+the package files changed) and applies new database migrations during its build. Open browser tabs show
+"A new version of ArborGIS is available" with a **Reload** button.
+
+## What to expect from the free plans
+
+- **The API sleeps.** Render stops a free service after 15 minutes without visitors; the next visit waits about a
+  minute while it starts. The website shows "Waking up the server…" meanwhile and continues by itself. Vercel waits
+  up to two minutes for the API, so the first requests do not fail.
+- **The database sleeps too.** Neon pauses after 5 minutes without queries and wakes on the next one in about a
+  second. Render's health checks use `/api/health/live`, which does not touch the database, so Neon can pause.
+- **Limits** (Neon's free plan, November 2026): 1 GB of storage per project – ArborGIS uses about 45 MB including
+  its photos – and 100 compute hours per month. Render's free plan has 750 instance hours per month.
+- **Backups.** Neon keeps a short history for point-in-time restore. For your own copy, back up regularly, e.g. with
+  pgAdmin 4 (register the Neon server with its host, user, password and SSL mode *require*) → **Backup**.
+
+To leave the free plans later: on a paid Render plan you can attach a persistent disk and switch to
+`UPLOAD_STORAGE=disk` with `UPLOAD_DIR=/var/data/uploads` (copy the photos first), and move the migration command
+to Render's pre-deploy command.
 
 ---
 
-## 3. Backend (API)
+## Reference: API environment variables
 
-**Requirements:** Node.js 22.22 or newer, network access to PostgreSQL, and a persistent disk for photos.
+Set on Render (or in `backend/.env` on your own server). Template: [`backend/.env.example`](../backend/.env.example).
 
-| Step | Command (from the repository root) |
-| --- | --- |
-| Install | `npm ci` |
-| Build | `npm run build -w backend` (creates `backend/dist`) |
-| Apply migrations (each deploy, before start) | `npm run db:migrate:prod -w backend` |
-| Start | `npm start -w backend` |
-| Health check | `GET /api/health` → `{"status":"ok","database":"ok",…}` |
-
-### Environment variables
-
-Set these in the hosting dashboard (or in `backend/.env` on your own server). Template: [`backend/.env.example`](../backend/.env.example).
-
-| Variable | Production value | Notes |
+| Variable | Vercel + Render + Neon | Notes |
 | --- | --- | --- |
-| `NODE_ENV` | `production` | Production mode, including HTTPS-only session cookies. |
-| `PORT` | given by the host | Most platforms set it automatically. |
-| `CORS_ORIGINS` | `https://arborgis.example.ph` | The frontend's exact address(es), comma-separated, no trailing slash. Only these sites may use the API with a session. |
-| `TRUST_PROXY` | `true` | When the API runs behind the platform's HTTPS load balancer or your reverse proxy. |
-| `COOKIE_SAMESITE` | `lax` (layouts A and B), `none` (layout C) | `none` needs HTTPS. |
-| `COOKIE_SECURE` | leave empty | HTTPS-only cookies are on automatically in production. |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | your database | Never put these in the frontend. |
-| `DB_SSL` | `true` for most managed databases | |
-| `UPLOAD_DIR` | path on the persistent disk, e.g. `/var/data/uploads` | Relative paths are inside `backend/`. |
-| `PLANTNET_API_KEY` | optional | Enables photo identification. Stays on the server. |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | only when seeding | Used by `db:seed` / `db:admin-password`. |
+| `NODE_ENV` | `production` | HTTPS-only session cookies, no development defaults. |
+| `PORT` | set by Render | |
+| `DATABASE_URL` | Neon connection string | Replaces `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Its `sslmode` decides SSL. |
+| `DB_SSL` | – | Without a connection string: `true` (certificate checked), `no-verify` (providers with their own certificates), `false`. |
+| `UPLOAD_STORAGE` | `database` | `disk` keeps photos in `UPLOAD_DIR` – only on a disk that survives restarts. |
+| `TRUST_PROXY` | `all` | `all` only behind a proxy that overwrites `X-Forwarded-For` (Vercel). With the API on its own address behind one load balancer: `true`. |
+| `CORS_ORIGINS` | the website's address(es) | Comma-separated, no trailing slash. |
+| `COOKIE_SAMESITE` | `lax` | `none` only if the browser calls the API on an unrelated domain (requires HTTPS; Safari blocks it). |
+| `PLANTNET_API_KEY` | optional | Photo identification. Stays on the server. |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | only for `db:seed` | |
 
-### Example: Render (Web Service)
+The website needs no settings. `VITE_API_URL` (read at build time) is only for an API on its own address without a
+proxy; the backend then has to list the website in `CORS_ORIGINS`.
 
-- **Root directory:** repository root
-- **Build command:** `npm ci && npm run build -w backend`
-- **Pre-deploy command:** `npm run db:migrate:prod -w backend`
-- **Start command:** `npm start -w backend`
-- **Health check path:** `/api/health`
-- **Disk:** add a persistent disk (for example mounted at `/var/data`) and set `UPLOAD_DIR=/var/data/uploads`.
-- **Environment:** the variables above, with `TRUST_PROXY=true`.
+## Other setups
 
-### Example: your own server (VPS, Windows or Linux)
+**Your own domain for both parts** (for example `arborgis.example.ph` and `api.arborgis.example.ph`): build the
+website with `VITE_API_URL=https://api.arborgis.example.ph`, remove the `/api` and `/uploads` rewrites from
+`vercel.json`, and set `CORS_ORIGINS=https://arborgis.example.ph` and `TRUST_PROXY=true` on the API.
 
-Build as above, keep the process running with a service manager (systemd, PM2, NSSM on Windows), and put a reverse
-proxy with HTTPS in front of it (Caddy, Nginx, IIS). With layout B, the same proxy also serves `frontend/dist`:
+**Netlify or Cloudflare Pages** for the website: build command `npm run build -w frontend`, output `frontend/dist`.
+`frontend/public/_headers` and `_redirects` are applied automatically. To forward the API like on Vercel, add at the
+top of `_redirects`:
 
 ```
-# Caddyfile – layout B on one server
+/api/*      https://arborgis-api.onrender.com/api/:splat      200
+/uploads/*  https://arborgis-api.onrender.com/uploads/:splat  200
+```
+
+**Your own server** (VPS, Windows or Linux): `npm ci`, `npm run build`, `npm run db:migrate:prod -w backend`, then
+keep `npm start -w backend` running with a service manager (systemd, PM2, NSSM). Put an HTTPS reverse proxy in front
+that serves `frontend/dist` and forwards `/api` and `/uploads`, for example with Caddy:
+
+```
 arborgis.example.ph {
     handle /api/* {
         reverse_proxy localhost:3000
@@ -118,91 +204,14 @@ arborgis.example.ph {
 }
 ```
 
----
-
-## 4. Frontend (Public Portal + Admin Panel)
-
-| Step | Command (from the repository root) |
-| --- | --- |
-| Install | `npm ci` |
-| Build | `npm run build -w frontend` (creates `frontend/dist`) |
-| Output to publish | `frontend/dist` |
-
-**Build setting:** `VITE_API_URL` – the API address for layouts A and C (for example `https://api.arborgis.example.ph`);
-empty for layout B. It is read **at build time**, so rebuild after changing it. Template:
-[`frontend/.env.example`](../frontend/.env.example). Everything in the frontend build is public – never add passwords
-or API keys to it.
-
-The build also:
-
-- writes a **Content-Security-Policy** `<meta>` tag into `index.html` that allows the API address,
-- configures the offline service worker for the API address,
-- copies `_redirects` (single-page-app routing) and `_headers` (security headers, caching) for Netlify and
-  Cloudflare Pages; [`frontend/vercel.json`](../frontend/vercel.json) does the same on Vercel.
-
-On any other host, configure the equivalent yourself: serve `index.html` for every path that is not a file, and send
-`Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (a meta tag cannot block framing).
-
-### Netlify
-
-- **Base directory:** repository root · **Build command:** `npm run build -w frontend` · **Publish directory:** `frontend/dist`
-- **Environment:** `VITE_API_URL=https://api.arborgis.example.ph`
-- Layout B instead: leave `VITE_API_URL` empty and add proxy rules at the **top** of `frontend/public/_redirects`:
-
-  ```
-  /api/*      https://arborgis-api.onrender.com/api/:splat      200
-  /uploads/*  https://arborgis-api.onrender.com/uploads/:splat  200
-  ```
-
-### Vercel
-
-- **Root directory:** `frontend`. The build reads `../shared`, so keep the project setting "Include files outside the
-  root directory in the Build Step" enabled (the default).
-- **Framework:** Vite · settings come from `frontend/vercel.json`.
-- **Environment:** `VITE_API_URL=https://api.arborgis.example.ph`
-- Layout B instead: leave `VITE_API_URL` empty and add, before the existing rewrite in `vercel.json`:
-
-  ```json
-  { "source": "/api/:path*", "destination": "https://arborgis-api.onrender.com/api/:path*" },
-  { "source": "/uploads/:path*", "destination": "https://arborgis-api.onrender.com/uploads/:path*" }
-  ```
-
-### Cloudflare Pages
-
-- **Build command:** `npm run build -w frontend` · **Build output directory:** `frontend/dist`
-- **Environment:** `VITE_API_URL=https://api.arborgis.example.ph` (`_headers` and `_redirects` are applied automatically).
-
-> With a proxy (layout B), the API sees the proxy's address instead of the visitor's, so its per-address rate limits
-> are shared by everyone behind that proxy. Layout A avoids this.
-
----
-
-## 5. Check the deployment
-
-1. `https://api.arborgis.example.ph/api/health` shows `"status":"ok"` and `"database":"ok"`.
-2. Open the site: the home page shows numbers, species and announcements; the browser console shows no errors.
-3. Sign in as an administrator: you land on the **Admin Panel** (`/admin`). Publish something and open it on the
-   public site in a private window.
-4. Optional – run the automated browser check from your computer against the live site:
-
-   ```powershell
-   $env:E2E_BASE_URL = 'https://arborgis.example.ph'
-   $env:E2E_API_URL  = 'https://api.arborgis.example.ph'   # omit for layout B
-   $env:E2E_EMAIL = '<administrator email>'; $env:E2E_PASSWORD = '<password>'
-   npm run test:e2e
-   ```
-
-   It registers and then deletes a temporary contributor account, and creates and deletes a temporary species.
-
-## 6. Updating
-
-1. Deploy the **backend** first – its pre-deploy step applies new database migrations.
-2. Then deploy the **frontend**. Open browser tabs show "A new version of ArborGIS is available" with a **Reload** button.
+There, set `TRUST_PROXY=true` and keep the photos on disk (`UPLOAD_STORAGE=disk`).
 
 ## Security checklist
 
-- HTTPS everywhere; `NODE_ENV=production`; `TRUST_PROXY=true` behind a proxy or load balancer.
-- `CORS_ORIGINS` lists only your frontend address(es).
-- Secrets (database, Pl@ntNet) exist only in the backend's environment – never in `frontend/.env*` or the repository.
-- Back up the database and the uploads disk regularly.
+- HTTPS everywhere and `NODE_ENV=production`.
+- `CORS_ORIGINS` lists only your website's address(es).
+- The database connection string and the Pl@ntNet key exist only in the API's environment (Render) and in your own
+  `backend/.env` – never in `frontend/.env*` or in the repository. If one leaks, reset the password in Neon
+  (**Roles → Reset password**) and update `DATABASE_URL`.
 - Change the first administrator's password after the first sign-in (**My account → Security**).
+- Sign-in is limited per address and per account, so passwords cannot be guessed quickly.

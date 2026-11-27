@@ -5,7 +5,7 @@
   "description": "ArborGIS – a web-based GIS for Philippine tree species identification, mapping, monitoring and conservation.",
   "type": "module",
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=22.22.0 <25"
   },
   "workspaces": [
     "backend",
@@ -26,7 +26,8 @@
     "db:setup": "npm run db:setup -w backend --",
     "db:status": "npm run db:status -w backend",
     "db:demo:clear": "npm run db:demo:clear -w backend",
-    "db:admin-password": "npm run db:admin-password -w backend"
+    "db:admin-password": "npm run db:admin-password -w backend",
+    "db:copy-to-cloud": "npm run db:copy-to-cloud -w backend --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

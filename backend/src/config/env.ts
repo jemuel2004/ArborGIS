@@ -45,6 +45,81 @@ const origins = z
   .transform((v) => v.split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean))
   .refine((list) => list.every((o) => /^https?:\/\/[^/\s]+$/.test(o)), 'List origins like https://arborgis.example.ph (no paths), comma-separated');
 
+/**
+ * TRUST_PROXY – how much of X-Forwarded-For to believe:
+ *   false  no proxy: the client is the address that connected
+ *   true   one proxy in front (a platform's load balancer)
+ *   2…9    that many proxies in front
+ *   all    every proxy: the client is the left-most address. Only for an API reached through a proxy that overwrites
+ *          X-Forwarded-For with the visitor's address – such as Vercel forwarding /api to this server.
+ * Express reads the client address, the protocol and the host (X-Forwarded-Host) from these headers accordingly.
+ */
+const trustProxy = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((v) => /^(true|false|yes|no|all|[0-9])$/.test(v), 'Use false, true, a number of proxies (1–9) or all')
+  .transform((v): boolean | number => {
+    if (v === 'all') return true;
+    if (v === 'true' || v === 'yes') return 1;
+    if (v === 'false' || v === 'no' || v === '0') return false;
+    return Number(v);
+  });
+
+/** Encrypted database connection: `verify` checks the server's certificate (recommended), `no-verify` does not. */
+export type SslMode = 'off' | 'verify' | 'no-verify';
+const sslMode = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((v) => /^(true|false|1|0|yes|no|no-verify)$/.test(v), 'Use true, false or no-verify')
+  .transform((v): SslMode => (v === 'no-verify' ? 'no-verify' : v === 'true' || v === '1' || v === 'yes' ? 'verify' : 'off'));
+
+const DB_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+
+export interface DatabaseTarget {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  password: string;
+  /** From the connection string's sslmode; undefined when it has none. */
+  ssl: SslMode | undefined;
+  /** The string pointed at Neon's connection pooler and was switched to the direct address. */
+  switchedFromPooler: boolean;
+}
+
+/**
+ * Reads a connection string such as postgresql://user:password@host:5432/database?sslmode=require (the form Neon,
+ * Render and most providers give). Errors never repeat the string, so the password is not printed.
+ */
+export function parseDatabaseUrl(raw: string, name = 'DATABASE_URL'): DatabaseTarget {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new Error(`${name} is not a valid connection string. It should look like postgresql://user:password@host/database`);
+  }
+  if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') throw new Error(`${name} must start with postgresql://`);
+  const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  if (!hostname) throw new Error(`${name} has no host name.`);
+  const database = decodeURIComponent(url.pathname.replace(/^\//, '')) || 'postgres';
+  if (!DB_NAME_PATTERN.test(database)) throw new Error(`The database name in ${name} may only contain letters, digits and underscores.`);
+  const sslmode = url.searchParams.get('sslmode')?.toLowerCase();
+  // Neon's pooled address (ep-…-pooler.…) runs PgBouncer in transaction mode, which drops the session features
+  // ArborGIS relies on (the migration lock, the Philippine time zone). The direct address takes the same credentials.
+  const host = hostname.replace(/^(ep-[a-z0-9-]+)-pooler(\.[a-z0-9.-]+\.neon\.tech)$/i, '$1$2');
+  return {
+    host,
+    port: url.port ? Number(url.port) : 5432,
+    database,
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    ssl: !sslmode ? undefined : sslmode === 'disable' ? 'off' : sslmode === 'no-verify' ? 'no-verify' : 'verify',
+    switchedFromPooler: host !== hostname,
+  };
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
@@ -52,20 +127,21 @@ const envSchema = z.object({
   CORS_ORIGINS: origins.optional(),
   /** Older name of CORS_ORIGINS, still accepted. */
   APP_ORIGINS: origins.optional(),
-  TRUST_PROXY: bool.default(false),
+  TRUST_PROXY: trustProxy.default(false),
   COOKIE_SECURE: bool.optional(),
   /** `lax` when frontend and API share a site (same domain or subdomains); `none` when they are on different sites. */
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  /** One connection string for the whole database connection (hosting platforms); replaces the DB_* values below. */
+  DATABASE_URL: z.string().optional(),
   DB_HOST: z.string().default('localhost'),
   DB_PORT: z.coerce.number().int().min(1).max(65_535).default(5432),
-  DB_NAME: z
-    .string()
-    .regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/, 'DB_NAME may only contain letters, digits and underscores')
-    .default('arborgis'),
+  DB_NAME: z.string().regex(DB_NAME_PATTERN, 'DB_NAME may only contain letters, digits and underscores').default('arborgis'),
   DB_USER: z.string().min(1).default('postgres'),
   DB_PASSWORD: z.string().default(''),
-  DB_SSL: bool.default(false),
+  DB_SSL: sslMode.optional(),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  /** `disk` (UPLOAD_DIR) or `database` (the stored_files table) – for hosts whose disk is wiped on every restart. */
+  UPLOAD_STORAGE: z.enum(['disk', 'database']).default('disk'),
   UPLOAD_DIR: z.string().default('uploads'),
   MAX_UPLOAD_MB: z.coerce.number().min(1).max(50).default(10),
   SEED_ADMIN_EMAIL: z.string().default('admin@arborgis.local'),
@@ -91,26 +167,45 @@ if (env.COOKIE_SAMESITE === 'none' && !cookieSecure) {
   process.exit(1);
 }
 
+let fromUrl: DatabaseTarget | null = null;
+if (env.DATABASE_URL) {
+  try {
+    fromUrl = parseDatabaseUrl(env.DATABASE_URL);
+  } catch (err) {
+    console.error(`\nInvalid ArborGIS configuration: ${(err as Error).message}\n`);
+    process.exit(1);
+  }
+  if (fromUrl.switchedFromPooler) console.info("[db] DATABASE_URL uses Neon's connection pooler – connecting to the direct address instead.");
+}
+
 export const config = {
   env: env.NODE_ENV,
   isProduction: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: env.PORT,
-  /** Frontend origins allowed to call the API with credentials (CORS) and to send state-changing requests (CSRF). */
-  allowedOrigins: env.CORS_ORIGINS ?? env.APP_ORIGINS ?? ['http://localhost:5173', 'http://localhost:4173'],
+  /**
+   * Frontend origins allowed to call the API with credentials (CORS) and to send state-changing requests (CSRF),
+   * besides the API's own origin. In development the Vite dev server (5173) and `vite preview` (4173).
+   */
+  allowedOrigins: env.CORS_ORIGINS ?? env.APP_ORIGINS ?? (env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://localhost:4173']),
+  /** Express "trust proxy": false, a number of proxies, or true for all of them (see TRUST_PROXY above). */
   trustProxy: env.TRUST_PROXY,
   /** Secure (HTTPS-only) session cookies; on by default in production. Browsers also accept them on http://localhost. */
   cookieSecure,
   cookieSameSite: env.COOKIE_SAMESITE,
   db: {
-    host: env.DB_HOST,
-    port: env.DB_PORT,
-    database: env.DB_NAME,
-    user: env.DB_USER,
-    password: env.DB_PASSWORD,
-    ssl: env.DB_SSL,
+    host: fromUrl?.host ?? env.DB_HOST,
+    port: fromUrl?.port ?? env.DB_PORT,
+    database: fromUrl?.database ?? env.DB_NAME,
+    user: fromUrl?.user || env.DB_USER,
+    password: fromUrl?.password ?? env.DB_PASSWORD,
+    // The connection string's sslmode wins, then DB_SSL.
+    ssl: fromUrl?.ssl ?? env.DB_SSL ?? 'off',
     poolMax: env.DB_POOL_MAX,
+    /** Settings come from DATABASE_URL (a hosting platform) rather than DB_HOST, DB_NAME, … in backend/.env. */
+    fromUrl: fromUrl !== null,
   },
+  uploadStorage: env.UPLOAD_STORAGE,
   uploadDir: path.resolve(BACKEND_ROOT, env.UPLOAD_DIR),
   maxUploadBytes: Math.round(env.MAX_UPLOAD_MB * 1024 * 1024),
   maxUploadMb: env.MAX_UPLOAD_MB,

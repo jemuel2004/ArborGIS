@@ -25,6 +25,24 @@ export class ApiError extends Error {
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
+// ── Waiting for the server ──────────────────────────────────────────────────
+// On a free hosting plan the API sleeps after a quiet period and needs up to a minute to start again, so the first
+// requests wait. While any request has had no answer for a few seconds, the app explains the wait (ServerWakeNotice).
+const SLOW_AFTER_MS = 5_000;
+let waitingRequests = 0;
+const waitingListeners = new Set<() => void>();
+function changeWaiting(delta: number): void {
+  waitingRequests += delta;
+  for (const listener of waitingListeners) listener();
+}
+export const serverWait = {
+  subscribe: (listener: () => void): (() => void) => {
+    waitingListeners.add(listener);
+    return () => void waitingListeners.delete(listener);
+  },
+  isWaiting: (): boolean => waitingRequests > 0,
+};
+
 /** URL of an API endpoint (absolute when the API lives on another origin). */
 export function buildUrl(path: string, query?: QueryParams): string {
   const url = new URL(API_BASE + path, window.location.origin);
@@ -58,6 +76,14 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(opts.body);
   }
+  // Uploads may simply be slow to send on a weak connection – only other requests count as waiting for the server.
+  let slow = false;
+  const timer = opts.form
+    ? undefined
+    : setTimeout(() => {
+        slow = true;
+        changeWaiting(1);
+      }, SLOW_AFTER_MS);
   let res: Response;
   try {
     res = await fetch(buildUrl(path, opts.query), {
@@ -71,6 +97,9 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
     throw new ApiError(0, 'You appear to be offline. Check your connection and try again.', 'NETWORK');
+  } finally {
+    clearTimeout(timer);
+    if (slow) changeWaiting(-1);
   }
   if (res.status === 204) return undefined as T;
   const isJson = res.headers.get('content-type')?.includes('application/json') ?? false;

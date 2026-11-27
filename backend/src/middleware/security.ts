@@ -61,7 +61,9 @@ export function originCheck(req: Request, _res: Response, next: NextFunction): v
     if (hasSession) throw new HttpError(403, 'Request blocked: missing origin', 'BAD_ORIGIN');
     return next();
   }
-  const self = `${req.protocol}://${req.get('host') ?? ''}`;
+  // The API's own origin as the visitor sees it. Behind a trusted proxy (TRUST_PROXY) Express takes the protocol and
+  // host from X-Forwarded-Proto and X-Forwarded-Host – e.g. the Vercel site that forwards /api to this server.
+  const self = `${req.protocol}://${req.host ?? ''}`;
   if (origin !== self && !config.allowedOrigins.includes(origin)) {
     throw new HttpError(403, 'Request blocked: origin not allowed', 'BAD_ORIGIN');
   }
