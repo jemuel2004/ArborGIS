@@ -248,7 +248,7 @@ export default function TreeFormPage() {
             ) : (
               <Field label="How did you identify it?" htmlFor="idMethod">
                 <Select id="idMethod" value={idMethod} onChange={(e) => setIdMethod(e.target.value as IdMethod)}>
-                  {ID_METHODS.filter((m) => m !== 'import' && (m !== 'expert' || can('expert'))).map((m) => (
+                  {ID_METHODS.filter((m) => m !== 'import' && (m !== 'expert' || can('records.verify'))).map((m) => (
                     <option key={m} value={m}>
                       {ID_METHOD_LABELS[m]}
                     </option>

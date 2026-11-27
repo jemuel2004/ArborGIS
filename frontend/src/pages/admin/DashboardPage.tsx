@@ -15,7 +15,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router';
-import { CONTENT_TYPE_LABELS, hasRole, type ContentType, type Role } from '@shared/constants';
+import { CONTENT_TYPE_LABELS, type ContentType, type Role } from '@shared/constants';
+import { can } from '@shared/permissions';
 import type { AdminSummary } from '@shared/types';
 import { RoleBadge } from '@/components/domain/Badges';
 import { Avatar } from '@/components/ui/Badge';
@@ -90,7 +91,7 @@ function tasksFor(s: AdminSummary, role: Role | undefined): Task[] {
     });
   }
   const drafts = s.content.filter((c) => c.draft > 0);
-  if (role === 'admin' && drafts.length > 0) {
+  if (can(role, 'content.publish') && drafts.length > 0) {
     tasks.push({
       key: 'drafts',
       icon: FilePenLine,
@@ -285,9 +286,9 @@ function TaskList({ tasks }: { tasks: Task[] }) {
 function AtAGlance({ s, role }: { s: AdminSummary; role: Role | undefined }) {
   const items: { label: string; value: number; to?: string }[] = [
     { label: 'Trees on the public map', value: s.overview.publicTrees, to: '/admin/map' },
-    { label: 'Published species', value: s.overview.publishedSpecies, to: hasRole(role, 'expert') ? '/admin/species?status=published' : undefined },
+    { label: 'Published species', value: s.overview.publishedSpecies, to: can(role, 'species.edit') ? '/admin/species?status=published' : undefined },
     { label: 'New tree records, last 30 days', value: s.overview.newRecordsLast30Days, to: '/admin/trees' },
-    { label: 'Measurements, last 30 days', value: s.overview.measurementsLast30Days, to: hasRole(role, 'monitor') ? '/admin/monitoring' : undefined },
+    { label: 'Measurements, last 30 days', value: s.overview.measurementsLast30Days, to: can(role, 'monitoring.view') ? '/admin/monitoring' : undefined },
   ];
   return (
     <Card

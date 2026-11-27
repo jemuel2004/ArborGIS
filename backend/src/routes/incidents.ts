@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import type { Request } from 'express';
-import { INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCIDENT_STATUS_LABELS, INCIDENT_TYPE_LABELS, isStaff } from '../../../shared/constants.js';
+import { INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCIDENT_STATUS_LABELS, INCIDENT_TYPE_LABELS } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import { idParam, incidentCreateSchema, incidentListQuerySchema, incidentUpdateSchema } from '../../../shared/schemas.js';
 import type { IncidentDetail, IncidentSummary, SessionUser } from '../../../shared/types.js';
 import { maybeOne, one, pool, query, tx } from '../db/pool.js';
 import { audit, notify } from '../services/audit.js';
-import { badRequest, conflict, currentUser, forbidden, notFound, parseJsonField, requireAuth, requireRole } from '../utils/http.js';
+import { badRequest, conflict, currentUser, notFound, parseJsonField, requireAuth, requirePermission } from '../utils/http.js';
 import { uploadLimiter } from '../middleware/rate-limit.js';
 import { PHOTO_JSON, insertPhotos, photoKeysFor, photoUpload, removeStoredImages, withStoredImages } from '../services/photos.js';
 import { Params } from '../services/tree-queries.js';
@@ -15,7 +16,7 @@ incidentsRouter.use(requireAuth);
 
 /** The reporter's name is hidden from everyone except administrators when they asked to stay anonymous. */
 const incidentColumns = (viewer: SessionUser, p: Params) => {
-  const canSeeHidden = viewer.role === 'admin' ? 'true' : `i.reporter_id = ${p.add(viewer.id)}`;
+  const canSeeHidden = can(viewer.role, 'incidents.reporter') ? 'true' : `i.reporter_id = ${p.add(viewer.id)}`;
   return `
     i.id, i.type, i.severity, i.status, i.description, i.latitude, i.longitude, i.occurred_on AS "occurredOn",
     i.created_at AS "createdAt", i.updated_at AS "updatedAt",
@@ -36,7 +37,7 @@ incidentsRouter.get('/', async (req, res) => {
   const p = new Params();
   const cols = incidentColumns(user, p);
   const where: string[] = [];
-  if (!isStaff(user.role) || q.mine) where.push(`i.reporter_id = ${p.add(user.id)}`);
+  if (!can(user.role, 'incidents.view') || q.mine) where.push(`i.reporter_id = ${p.add(user.id)}`);
   if (q.assignedToMe) where.push(`i.assigned_to = ${p.add(user.id)}`);
   if (q.status === 'open') where.push(`i.status IN ('submitted', 'verified', 'in_progress')`);
   else if (q.status) where.push(`i.status = ${p.add(q.status)}`);
@@ -55,7 +56,7 @@ incidentsRouter.get('/', async (req, res) => {
 });
 
 /** Compact points for the staff map layer: [id, lat, lng, severityIndex, open]. */
-incidentsRouter.get('/points', requireRole('monitor', 'expert'), async (_req, res) => {
+incidentsRouter.get('/points', requirePermission('incidents.view'), async (_req, res) => {
   const rows = await pool.query({
     text: `SELECT id, latitude, longitude, array_position($1::text[], severity) - 1,
                   (status IN ('submitted', 'verified', 'in_progress'))::int
@@ -80,13 +81,13 @@ async function loadIncident(id: number, viewer: SessionUser): Promise<IncidentDe
     p.values,
   );
   if (!row) throw notFound('Incident');
-  if (!isStaff(viewer.role) && row.reporterId !== viewer.id) throw notFound('Incident');
+  if (!can(viewer.role, 'incidents.view') && row.reporterId !== viewer.id) throw notFound('Incident');
   const { reporterId: _reporterId, ...incident } = row;
   // Anonymous reporters: hide the author of the initial "submitted" entry as well.
-  if (incident.hideIdentity && viewer.role !== 'admin' && row.reporterId !== viewer.id) {
+  if (incident.hideIdentity && !can(viewer.role, 'incidents.reporter') && row.reporterId !== viewer.id) {
     incident.updates = incident.updates.map((u) => (u.status === 'submitted' ? { ...u, author: null } : u));
   }
-  return { ...incident, canManage: isStaff(viewer.role) && viewer.role !== 'expert' };
+  return { ...incident, canManage: can(viewer.role, 'incidents.manage') };
 }
 
 incidentsRouter.get('/:id', async (req, res) => {
@@ -136,7 +137,7 @@ incidentsRouter.post('/', uploadLimiter, photoUpload, async (req: Request, res) 
   res.status(201).json({ id, duplicate: false });
 });
 
-incidentsRouter.patch('/:id', requireRole('monitor'), async (req, res) => {
+incidentsRouter.patch('/:id', requirePermission('incidents.manage'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = incidentUpdateSchema.parse(req.body);
@@ -184,9 +185,7 @@ incidentsRouter.patch('/:id', requireRole('monitor'), async (req, res) => {
   res.json({ incident: await loadIncident(id, user) });
 });
 
-incidentsRouter.delete('/:id', requireRole(), async (req, res) => {
-  const user = currentUser(req);
-  if (user.role !== 'admin') throw forbidden();
+incidentsRouter.delete('/:id', requirePermission('records.delete'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   const files = await tx(async (client) => {
     const keys = await photoKeysFor(client, 'incident_id = $1', [id]);

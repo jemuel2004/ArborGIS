@@ -12,6 +12,8 @@ import { after, before, describe, test } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { config, parseDatabaseUrl, parseOrigins } from '../src/config/env.js';
+import { ALL_PERMISSIONS, STAFF_ROLES, can, roleChange, type Permission } from '../../shared/permissions.js';
+import type { AdminUser } from '../../shared/types.js';
 import { maybeOne, pool, query } from '../src/db/pool.js';
 import { hashPassword } from '../src/utils/security.js';
 
@@ -1124,5 +1126,125 @@ describe('deployment configuration', () => {
     assert.equal(warnings.length, 1);
     assert.deepEqual(parse('postgresql://neondb_owner:top-secret@ep-x.aws.neon.tech/neondb'), [], 'not a web address: skipped');
     assert.ok(warnings.every((w) => !w.includes('top-secret')), 'warnings never repeat a skipped entry');
+  });
+});
+
+describe('roles & permissions', () => {
+  /**
+   * One request per permission. Roles that have it get past the permission check (any answer except 401/403 – a
+   * missing record or an incomplete form is fine); everyone else is refused. The expectation comes from the table in
+   * shared/permissions.ts, so the server and the table can never drift apart unnoticed.
+   */
+  const MISSING = 2_147_483_000;
+  const CHECKS: { permission: Permission; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string; body?: unknown }[] = [
+    { permission: 'panel.access', method: 'GET', path: '/api/users/staff' },
+    { permission: 'reports.view', method: 'GET', path: '/api/stats/overview' },
+    { permission: 'reports.view', method: 'GET', path: '/api/stats/admin' },
+    { permission: 'monitoring.view', method: 'GET', path: '/api/stats/monitoring' },
+    { permission: 'records.view_all', method: 'GET', path: '/api/trees?scope=manage&pageSize=1' },
+    { permission: 'records.verify', method: 'POST', path: `/api/trees/${MISSING}/verify`, body: { decision: 'verified' } },
+    { permission: 'records.import', method: 'POST', path: '/api/trees/import', body: {} },
+    { permission: 'records.assess', method: 'POST', path: `/api/trees/${MISSING}/assess`, body: {} },
+    { permission: 'incidents.view', method: 'GET', path: '/api/incidents/points' },
+    { permission: 'incidents.manage', method: 'PATCH', path: `/api/incidents/${MISSING}`, body: { status: 'resolved' } },
+    { permission: 'records.delete', method: 'DELETE', path: `/api/incidents/${MISSING}` },
+    { permission: 'species.edit', method: 'GET', path: '/api/species?status=draft' },
+    { permission: 'articles.edit', method: 'GET', path: '/api/articles?status=draft' },
+    { permission: 'events.edit', method: 'GET', path: '/api/events?status=draft' },
+    { permission: 'sites.edit', method: 'GET', path: '/api/sites?status=draft' },
+    { permission: 'layers.edit', method: 'GET', path: '/api/layers?status=draft' },
+    { permission: 'content.publish', method: 'PATCH', path: `/api/species/${MISSING}/status`, body: { status: 'published' } },
+    { permission: 'content.delete', method: 'DELETE', path: `/api/species/${MISSING}` },
+    { permission: 'users.manage', method: 'GET', path: '/api/users?pageSize=1' },
+    { permission: 'audit.view', method: 'GET', path: '/api/audit' },
+    { permission: 'settings.manage', method: 'GET', path: '/api/system' },
+  ];
+
+  test('every role gets exactly the access in the permission table', async () => {
+    const actors = [
+      { name: 'visitor', role: null, client: anon },
+      { name: 'contributor', role: 'contributor', client: contributor.client },
+      { name: 'monitor', role: 'monitor', client: monitor.client },
+      { name: 'expert', role: 'expert', client: expert.client },
+      { name: 'admin', role: 'admin', client: admin.client },
+    ] as const;
+    const wrong: string[] = [];
+    for (const check of CHECKS) {
+      for (const actor of actors) {
+        const res = await actor.client.request(check.method, check.path, check.body);
+        const refused = res.status === 401 || res.status === 403;
+        if (can(actor.role, check.permission) === refused) wrong.push(`${actor.name} ${check.method} ${check.path} (${check.permission}) → HTTP ${res.status}`);
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  test('the table: administrators have everything, contributors take part, each role changes predictably', () => {
+    assert.ok(ALL_PERMISSIONS.every((p) => can('admin', p)));
+    assert.deepEqual(ALL_PERMISSIONS.filter((p) => can('contributor', p)), ['records.create', 'incidents.report', 'events.join']);
+    assert.deepEqual([...STAFF_ROLES].sort(), ['admin', 'expert', 'monitor']);
+    assert.equal(can(null, 'records.create'), false, 'visitors have no permissions');
+    const { gains, loses } = roleChange('monitor', 'expert');
+    assert.ok(gains.includes('records.verify') && gains.includes('species.edit'));
+    assert.ok(loses.includes('sites.edit') && loses.includes('incidents.manage'));
+  });
+
+  test('administrators add staff with a temporary password; the first sign-in sets their own password and consent', async () => {
+    const email = `added-${RUN}@test.arborgis.local`;
+    assert.equal((await expert.client.post('/api/users', { fullName: 'Added Expert', email, role: 'expert' })).status, 403, 'only users.manage may add accounts');
+    const created = await admin.client.post('/api/users', { fullName: 'Added Expert', email, role: 'expert', organization: '' });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const added = created.data.user as AdminUser;
+    userIds.push(added.id);
+    assert.deepEqual([added.role, added.mustChangePassword, added.needsConsent], ['expert', true, true]);
+    const temporary = created.data.temporaryPassword as string;
+    assert.equal((await admin.client.post('/api/users', { fullName: 'Again', email, role: 'monitor' })).status, 409, 'one account per email');
+    assert.ok(await maybeOne(`SELECT 1 FROM audit_logs WHERE action = 'user.create' AND entity_id = $1`, [String(added.id)]), 'adding an account is audited');
+
+    // First sign-in: nothing but the setup step until the temporary password is replaced.
+    const person = new Client();
+    const login = await person.post('/api/auth/login', { email, password: temporary });
+    assert.equal(login.status, 200);
+    assert.equal(login.data.user.mustChangePassword, true);
+    const blocked = await person.get('/api/trees?scope=manage&pageSize=1');
+    assert.deepEqual([blocked.status, blocked.data.error?.code], [403, 'ACCOUNT_SETUP_REQUIRED']);
+    assert.equal((await person.get('/api/auth/me')).data.user?.email, email, 'the setup screen can still load the account');
+    const newPassword = 'Narra-trees-planted-2026';
+    assert.equal((await person.post('/api/account/password', { currentPassword: temporary, newPassword })).status, 400, 'their own privacy consent is required');
+    const done = await person.post('/api/account/password', { currentPassword: temporary, newPassword, consent: true });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.deepEqual([done.data.user.mustChangePassword, done.data.user.needsConsent], [false, false]);
+    assert.equal((await person.get('/api/trees?scope=manage&pageSize=1')).status, 200, 'the expert role works once set up');
+
+    // A reset brings the setup step back and signs the person out; "sign out everywhere" ends every session.
+    const reset = await admin.client.post(`/api/users/${added.id}/reset-password`);
+    assert.equal(reset.data.user.mustChangePassword, true);
+    assert.equal(reset.data.user.needsConsent, false, 'consent given once is kept');
+    assert.equal((await person.get('/api/auth/me')).data.user, null, 'a reset signs the person out');
+    const again = new Client();
+    assert.equal((await again.post('/api/auth/login', { email, password: reset.data.temporaryPassword })).status, 200);
+    assert.equal((await again.get('/api/species?pageSize=1')).status, 403, 'blocked again until the new password is chosen');
+    const out = await admin.client.post(`/api/users/${added.id}/sign-out`);
+    assert.equal(out.status, 200);
+    assert.ok((out.data.revoked as number) >= 1);
+    assert.equal((await again.get('/api/auth/me')).data.user, null, 'signed out everywhere');
+    assert.equal((await admin.client.post(`/api/users/${admin.id}/sign-out`)).status, 409, 'not for your own account');
+  });
+
+  test('role changes are protected, applied at once, notified and audited', async () => {
+    const target = await makeUser('contributor');
+    assert.equal((await admin.client.patch(`/api/users/${admin.id}`, { role: 'expert' })).status, 409, 'nobody changes their own role');
+    assert.equal((await monitor.client.patch(`/api/users/${target.id}`, { role: 'admin' })).status, 403, 'only users.manage changes roles');
+    assert.equal((await target.client.get('/api/stats/monitoring')).status, 403);
+    const promoted = await admin.client.patch(`/api/users/${target.id}`, { role: 'monitor' });
+    assert.equal(promoted.data.user.role, 'monitor');
+    assert.equal((await target.client.get('/api/stats/monitoring')).status, 200, 'the new role applies to the very next request');
+    const note = await maybeOne<{ link: string }>(`SELECT link FROM notifications WHERE user_id = $1 AND kind = 'user.role' ORDER BY id DESC LIMIT 1`, [target.id]);
+    assert.equal(note?.link, '/account?tab=access');
+    assert.ok(await maybeOne(`SELECT 1 FROM audit_logs WHERE action = 'user.role' AND entity_id = $1`, [String(target.id)]), 'role changes are audited');
+    const list = await admin.client.get('/api/users?role=monitor&pageSize=100');
+    assert.ok((list.data.items as AdminUser[]).some((u) => u.id === target.id));
+    assert.equal(typeof list.data.summary.byRole.monitor, 'number');
+    assert.ok(list.data.summary.total >= list.data.summary.active);
   });
 });

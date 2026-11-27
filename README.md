@@ -124,7 +124,7 @@ npm run dev
 | Planting sites | Published sites | Field monitors (drafts), administrators (publish) |
 | Map layers | Published layers | Administrators |
 | Tree records | Records **verified** by an expert, of a published species (plus each contributor's own records, to them) | Review queue (experts), tree records (all staff) |
-| Incidents | Never public (reporters see their own reports) | Field monitors |
+| Incidents | Never public (reporters see their own reports) | Field monitors (experts can read them) |
 | Statistics | Counts from public records only | Full figures on the Admin Dashboard and in reports |
 
 - Everything new starts as **Draft**. Only an **administrator** can **Publish** or **Unpublish**, and a published item
@@ -133,17 +133,34 @@ npm run dev
 - These rules are enforced by the API on every request (list, detail, search, map, statistics, exports and
   analyses), not only by hiding buttons.
 
-## Roles
+## Roles and permissions
+
+Access is role-based. Each person has one role, and each role is a fixed set of named **permissions** – 27 of them,
+from "Record trees" to "Publish and unpublish content" and "Add staff, change roles…". The single table lives in
+[`shared/permissions.ts`](shared/permissions.ts) and is used everywhere: the API enforces it on every request
+(`requirePermission`), the Admin Panel shows only the modules a role may use, and administrators can read the whole
+table under **Admin Panel → Users & roles → Roles & permissions**. An automated test checks every role against it.
 
 | Role | Public Portal | Admin Panel |
 | --- | --- | --- |
 | Visitor | Browse published content | – (asked to sign in) |
 | Contributor | Record trees, add measurements to own/adopted trees, report incidents, join events, adopt trees, export own records | No access |
 | Field monitor | Same as contributor | Dashboard, tree records, monitoring, incidents, events, planting sites, map, reports, settings |
-| Expert validator | Same as contributor | Dashboard, review queue, tree records, species, articles & announcements, events, map, reports, settings |
-| Administrator | Same as contributor | Everything, including publishing, map layers, users, audit log |
+| Expert validator | Same as contributor | Dashboard, review queue, tree records, incidents (read), species, articles & announcements, events, map, reports, settings |
+| Administrator | Same as contributor | Everything, including publishing, map layers, users & roles, audit log |
 
-New accounts start as contributors; administrators change roles under **Admin Panel → Users**.
+**Managing people** (Admin Panel → Users & roles, administrators):
+
+- **Add staff member** – creates the account with a temporary password, shown once. At the first sign-in the person
+  must choose their own password and accept the privacy notice themselves; until then the API refuses everything else.
+- **Change role** – shows exactly what the person gains and loses before you confirm; they are notified, and the new
+  role applies to their very next request.
+- **Issue a temporary password**, **Sign out everywhere**, **Deactivate / Reactivate**.
+- Safeguards: nobody changes their own role or deactivates themselves, there is always at least one active
+  administrator, and every change is recorded in the audit log.
+
+People who register themselves start as contributors. Everyone sees their own role and permissions under
+**My account → Role & access** (staff: **Settings → Role & access**).
 
 ---
 

@@ -85,7 +85,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
             }}
           />
         </label>
-        {can('expert') && (
+        {can('records.verify') && (
           <Checkbox
             label="Mark imported trees as verified"
             description="Only for datasets already checked by an expert."

@@ -29,12 +29,7 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   expert: 'Verifies identifications and maintains the species catalog and articles.',
   admin: 'Full access, including users, map layers and the audit log.',
 };
-
-/** Staff roles may see exact coordinates of sensitive species and access field-management tools. */
-export const STAFF_ROLES: readonly Role[] = ['monitor', 'expert', 'admin'];
-export const isStaff = (role: Role | null | undefined): boolean => !!role && STAFF_ROLES.includes(role);
-export const hasRole = (role: Role | null | undefined, ...allowed: Role[]): boolean =>
-  !!role && (role === 'admin' || allowed.includes(role));
+// What each role may do is defined in permissions.ts.
 
 // ── Species ──────────────────────────────────────────────────────────────────
 export const SPECIES_ORIGINS = ['endemic', 'native', 'introduced', 'invasive'] as const;
@@ -439,18 +434,7 @@ export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   sites: 'Planting sites',
   layers: 'Map layers',
 };
-/** Staff roles that prepare (create and edit) each content type. Administrators always can. */
-export const CONTENT_EDITORS: Record<ContentType, readonly Role[]> = {
-  species: ['expert'],
-  articles: ['expert'],
-  events: ['monitor', 'expert'],
-  sites: ['monitor'],
-  layers: [],
-};
-export const canEditContent = (role: Role | null | undefined, type: ContentType): boolean =>
-  hasRole(role, ...CONTENT_EDITORS[type]);
-/** Only administrators decide what becomes public (publish / unpublish, and changes to published content). */
-export const canPublish = (role: Role | null | undefined): boolean => role === 'admin';
+// Who prepares and who publishes each content type: CONTENT_EDIT_PERMISSION and canPublish in permissions.ts.
 
 // ── Content & layers ─────────────────────────────────────────────────────────
 export const ARTICLE_CATEGORIES = ['announcement', 'news', 'guide', 'conservation', 'species', 'law'] as const;

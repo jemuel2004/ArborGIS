@@ -1,11 +1,11 @@
 import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router';
-import type { Role } from '@shared/constants';
+import type { Permission } from '@shared/permissions';
 import { RouteError } from '@/features/misc/RouteError';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { PublicLayout } from '@/layouts/PublicLayout';
-import { RequireAuth, RequireRole, RequireStaff } from '@/layouts/RequireAuth';
+import { RequireAuth, RequirePermission, RequireStaff } from '@/layouts/RequireAuth';
 import { LegacyRedirect } from './redirects';
 import { Root } from './Root';
 
@@ -36,6 +36,7 @@ const NotFoundPage = page(() => import('@/features/misc/NotFoundPage'));
 // ── Account (signed-in people on the Public Portal) ───────────────────────────
 const LoginPage = page(() => import('@/pages/account/LoginPage'));
 const RegisterPage = page(() => import('@/pages/account/RegisterPage'));
+const AccountSetupPage = page(() => import('@/pages/account/AccountSetupPage'));
 const AccountPage = page(() => import('@/pages/account/AccountPage'));
 const MyRecordsPage = page(() => import('@/pages/account/MyRecordsPage'));
 const TreeFormPage = page(() => import('@/features/trees/TreeFormPage'));
@@ -64,11 +65,8 @@ const AuditPage = page(() => import('@/pages/admin/AuditPage'));
 const SettingsPage = page(() => import('@/pages/admin/SettingsPage'));
 
 const signedIn = (el: ReactNode) => <RequireAuth>{el}</RequireAuth>;
-/** Admin module limited to some roles (same lists as layouts/admin-nav.ts; administrators always pass). */
-const only = (roles: readonly Role[], el: ReactNode) => <RequireRole roles={roles}>{el}</RequireRole>;
-const EXPERTS: Role[] = ['expert'];
-const MONITORS: Role[] = ['monitor'];
-const ADMINS: Role[] = [];
+/** An Admin Panel page that needs a permission (the same one as its menu item; the API enforces it too). */
+const only = (permission: Permission, el: ReactNode) => <RequirePermission permission={permission}>{el}</RequirePermission>;
 
 export const router = createBrowserRouter([
   {
@@ -83,6 +81,8 @@ export const router = createBrowserRouter([
         children: [
           { path: '/login', element: <LoginPage /> },
           { path: '/register', element: <RegisterPage /> },
+          // First sign-in with a temporary password: choose your own (and accept the privacy notice).
+          { path: '/account/setup', element: signedIn(<AccountSetupPage />) },
         ],
       },
 
@@ -96,37 +96,36 @@ export const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <DashboardPage /> },
-          { path: 'review', element: only(EXPERTS, <ReviewPage />) },
-          { path: 'trees', element: <TreesPage /> },
-          { path: 'trees/new', element: <TreeFormPage /> },
+          { path: 'review', element: only('records.verify', <ReviewPage />) },
+          { path: 'trees', element: only('records.view_all', <TreesPage />) },
+          { path: 'trees/new', element: only('records.create', <TreeFormPage />) },
           { path: 'trees/:id', element: <TreeDetailPage /> },
-          { path: 'trees/:id/edit', element: <TreeEditPage /> },
-          { path: 'monitoring', element: only(MONITORS, <MonitoringPage />) },
-          { path: 'incidents', element: only(MONITORS, <IncidentsPage />) },
-          { path: 'incidents/new', element: only(MONITORS, <IncidentFormPage />) },
-          // Any staff member can open an incident assigned to them; status changes stay with field monitors.
-          { path: 'incidents/:id', element: <IncidentDetailPage /> },
-          { path: 'species', element: only(EXPERTS, <SpeciesAdminPage />) },
-          { path: 'species/new', element: only(EXPERTS, <SpeciesFormPage />) },
-          // Detail pages are open to all staff (linked from tree records); editing stays with the module's roles.
+          { path: 'trees/:id/edit', element: only('records.edit_all', <TreeEditPage />) },
+          { path: 'monitoring', element: only('monitoring.view', <MonitoringPage />) },
+          { path: 'incidents', element: only('incidents.view', <IncidentsPage />) },
+          { path: 'incidents/new', element: only('incidents.report', <IncidentFormPage />) },
+          { path: 'incidents/:id', element: only('incidents.view', <IncidentDetailPage />) },
+          { path: 'species', element: only('species.edit', <SpeciesAdminPage />) },
+          { path: 'species/new', element: only('species.edit', <SpeciesFormPage />) },
+          // Detail pages are open to all staff (linked from tree records); editing needs the module's permission.
           { path: 'species/:id', element: <SpeciesDetailPage /> },
-          { path: 'species/:id/edit', element: only(EXPERTS, <SpeciesFormPage />) },
-          { path: 'articles', element: only(EXPERTS, <ArticlesAdminPage />) },
-          { path: 'articles/new', element: only(EXPERTS, <ArticleFormPage />) },
-          { path: 'articles/:slug/edit', element: only(EXPERTS, <ArticleFormPage />) },
-          { path: 'events', element: only([...MONITORS, ...EXPERTS], <EventsAdminPage />) },
-          { path: 'events/new', element: only([...MONITORS, ...EXPERTS], <EventFormPage />) },
-          { path: 'events/:id', element: only([...MONITORS, ...EXPERTS], <EventDetailPage />) },
-          { path: 'events/:id/edit', element: only([...MONITORS, ...EXPERTS], <EventFormPage />) },
-          { path: 'sites', element: only(MONITORS, <SitesAdminPage />) },
-          { path: 'sites/new', element: only(MONITORS, <SiteFormPage />) },
+          { path: 'species/:id/edit', element: only('species.edit', <SpeciesFormPage />) },
+          { path: 'articles', element: only('articles.edit', <ArticlesAdminPage />) },
+          { path: 'articles/new', element: only('articles.edit', <ArticleFormPage />) },
+          { path: 'articles/:slug/edit', element: only('articles.edit', <ArticleFormPage />) },
+          { path: 'events', element: only('events.edit', <EventsAdminPage />) },
+          { path: 'events/new', element: only('events.edit', <EventFormPage />) },
+          { path: 'events/:id', element: only('events.edit', <EventDetailPage />) },
+          { path: 'events/:id/edit', element: only('events.edit', <EventFormPage />) },
+          { path: 'sites', element: only('sites.edit', <SitesAdminPage />) },
+          { path: 'sites/new', element: only('sites.edit', <SiteFormPage />) },
           { path: 'sites/:id', element: <SiteDetailPage /> },
-          { path: 'sites/:id/edit', element: only(MONITORS, <SiteFormPage />) },
-          { path: 'layers', element: only(ADMINS, <LayersPage />) },
+          { path: 'sites/:id/edit', element: only('sites.edit', <SiteFormPage />) },
+          { path: 'layers', element: only('layers.edit', <LayersPage />) },
           { path: 'map', element: <MapPage /> },
-          { path: 'reports', element: <ReportsPage /> },
-          { path: 'users', element: only(ADMINS, <UsersPage />) },
-          { path: 'audit', element: only(ADMINS, <AuditPage />) },
+          { path: 'reports', element: only('reports.view', <ReportsPage />) },
+          { path: 'users', element: only('users.manage', <UsersPage />) },
+          { path: 'audit', element: only('audit.view', <AuditPage />) },
           { path: 'settings', element: <SettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],

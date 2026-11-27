@@ -176,6 +176,8 @@ export const passwordChangeSchema = z
   .object({
     currentPassword: z.string().min(1, 'Enter your current password').max(128),
     newPassword: passwordSchema,
+    /** Required at the first sign-in of an account an administrator added: the person's own privacy consent. */
+    consent: z.boolean().optional(),
   })
   .refine((v) => v.currentPassword !== v.newPassword, {
     path: ['newPassword'],
@@ -188,6 +190,14 @@ export const deleteAccountSchema = z.object({ password: z.string().min(1, 'Enter
 export const userUpdateSchema = z
   .object({ role: z.enum(ROLES).optional(), isActive: z.boolean().optional() })
   .refine((v) => v.role !== undefined || v.isActive !== undefined, 'Nothing to update');
+/** An administrator adds an account (usually a staff member); it gets a temporary password. */
+export const userCreateSchema = z.object({
+  fullName: requiredText('Full name', 2, 120),
+  email: emailSchema,
+  organization: optionalText(160),
+  role: z.enum(ROLES, { error: 'Choose a role' }),
+});
+export type UserCreateInput = z.infer<typeof userCreateSchema>;
 export const userListQuerySchema = z.object({
   q: qp(z.string().trim().max(120).optional()),
   role: qp(z.enum(ROLES).optional()),

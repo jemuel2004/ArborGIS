@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { canEditContent, type ContentType } from '@shared/constants';
+import type { ContentType } from '@shared/constants';
+import { canEditContent } from '@shared/permissions';
 import type { AdminSummary, FamilyDTO, LayerDTO, MySummary, PublicConfig, SiteSummary, SpeciesOption } from '@shared/types';
 import { useAuth } from '@/hooks/auth';
 import { useArea } from '@/lib/area';

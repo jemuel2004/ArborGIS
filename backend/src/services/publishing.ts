@@ -11,11 +11,10 @@
 import type { Request, Response } from 'express';
 import {
   PUBLISH_STATUS_HINTS,
-  canEditContent,
-  canPublish,
   type ContentType,
   type PublishStatus,
 } from '../../../shared/constants.js';
+import { canEditContent, canPublish } from '../../../shared/permissions.js';
 import { idParam, publishStatusSchema } from '../../../shared/schemas.js';
 import type { SessionUser } from '../../../shared/types.js';
 import { maybeOne, query, tx } from '../db/pool.js';

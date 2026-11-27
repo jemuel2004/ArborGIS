@@ -77,6 +77,8 @@ interface SessionRow {
   avatarKey: string | null;
   createdAt: Date;
   lastSeenAt: Date;
+  mustChangePassword: boolean;
+  needsConsent: boolean;
 }
 
 /** Public URL of a profile photo stored in the uploads folder. */
@@ -89,7 +91,8 @@ export async function loadSession(req: Request, res: Response, next: NextFunctio
   const hash = sha256(token);
   const row = await maybeOne<SessionRow>(
     `SELECT u.id, u.email, u.full_name AS "fullName", u.organization, u.role, u.avatar_key AS "avatarKey",
-            u.created_at AS "createdAt", s.last_seen_at AS "lastSeenAt"
+            u.created_at AS "createdAt", s.last_seen_at AS "lastSeenAt",
+            u.must_change_password AS "mustChangePassword", (u.privacy_consent_at IS NULL) AS "needsConsent"
        FROM sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.id = $1 AND s.expires_at > now() AND u.is_active`,
@@ -107,6 +110,8 @@ export async function loadSession(req: Request, res: Response, next: NextFunctio
     role: row.role,
     avatarUrl: avatarUrl(row.avatarKey),
     createdAt: row.createdAt.toISOString(),
+    mustChangePassword: row.mustChangePassword,
+    needsConsent: row.needsConsent,
   };
   req.user = user;
   req.sessionHash = hash;

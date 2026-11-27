@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { isStaff, type PublishStatus } from '../../../shared/constants.js';
+import { type PublishStatus } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import { attendanceSchema, contentStatusParam, eventInputSchema, idParam, qp } from '../../../shared/schemas.js';
 import type { CertificateDTO, EventDetail, EventSummary, SessionUser } from '../../../shared/types.js';
 import { maybeOne, one, query, tx } from '../db/pool.js';
 import { audit, notify } from '../services/audit.js';
 import { assertEditable, canView, statusFilter, statusHandler } from '../services/publishing.js';
 import { Params } from '../services/tree-queries.js';
-import { badRequest, conflict, currentUser, forbidden, notFound, requireAuth, requireRole } from '../utils/http.js';
+import { badRequest, conflict, currentUser, forbidden, notFound, requireAuth, requirePermission } from '../utils/http.js';
 
 export const eventsRouter = Router();
 
@@ -54,7 +55,7 @@ async function loadEvent(id: number, viewer: SessionUser | undefined): Promise<E
   // Unpublished events stay visible to staff (preview), their organizer and people already registered.
   const visible = canView(event.status, 'events', viewer) || (!!viewer && event.organizerId === viewer.id) || event.myRegistration !== null;
   if (!visible) throw notFound('Event');
-  const canManage = !!viewer && (viewer.role === 'admin' || (isStaff(viewer.role) && viewer.role !== 'expert') || event.organizerId === viewer.id);
+  const canManage = !!viewer && (can(viewer.role, 'events.manage') || event.organizerId === viewer.id);
   const participants = canManage
     ? await query<NonNullable<EventDetail['participants']>[number]>(
         `SELECT json_build_object('id', u.id, 'fullName', u.full_name, 'email', u.email, 'organization', u.organization) AS user,
@@ -86,12 +87,12 @@ async function assertCanManage(id: number, user: SessionUser): Promise<{ title: 
     [id],
   );
   if (!ev) throw notFound('Event');
-  const allowed = user.role === 'admin' || user.role === 'monitor' || ev.organizerId === user.id;
+  const allowed = can(user.role, 'events.manage') || ev.organizerId === user.id;
   if (!allowed) throw forbidden('Only the organizer or field staff can manage this event.');
   return ev;
 }
 
-eventsRouter.post('/', requireRole('monitor', 'expert'), async (req, res) => {
+eventsRouter.post('/', requirePermission('events.edit'), async (req, res) => {
   const user = currentUser(req);
   const input = eventInputSchema.parse(req.body);
   if (input.siteId && !(await maybeOne('SELECT 1 FROM planting_sites WHERE id = $1', [input.siteId]))) throw badRequest('Unknown planting site.');
@@ -143,9 +144,9 @@ eventsRouter.post('/:id/cancel', requireAuth, async (req, res) => {
   res.json({ event: await loadEvent(id, user) });
 });
 
-eventsRouter.patch('/:id/status', requireRole(), statusHandler('events'));
+eventsRouter.patch('/:id/status', requirePermission('content.publish'), statusHandler('events'));
 
-eventsRouter.delete('/:id', requireRole(), async (req, res) => {
+eventsRouter.delete('/:id', requirePermission('content.delete'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   await tx(async (client) => {
     const row = await maybeOne<{ title: string }>('DELETE FROM events WHERE id = $1 RETURNING title', [id], client);
@@ -155,7 +156,7 @@ eventsRouter.delete('/:id', requireRole(), async (req, res) => {
   res.status(204).end();
 });
 
-eventsRouter.post('/:id/register', requireAuth, async (req, res) => {
+eventsRouter.post('/:id/register', requirePermission('events.join'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   await tx(async (client) => {
@@ -178,7 +179,7 @@ eventsRouter.post('/:id/register', requireAuth, async (req, res) => {
   res.status(201).json({ event: await loadEvent(id, user) });
 });
 
-eventsRouter.delete('/:id/register', requireAuth, async (req, res) => {
+eventsRouter.delete('/:id/register', requirePermission('events.join'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const row = await maybeOne(

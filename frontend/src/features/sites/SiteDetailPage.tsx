@@ -33,7 +33,7 @@ import { apiFieldErrors, asNumber, zodErrors } from '@/lib/forms';
  */
 export default function SiteDetailPage() {
   const id = Number(useParams().id);
-  const { user, inAdmin, canEdit, canPublish } = useManage();
+  const { inAdmin, can, canEdit, canPublish } = useManage();
   const paths = usePaths();
   const navigate = useNavigate();
   const toast = useToast();
@@ -122,7 +122,7 @@ export default function SiteDetailPage() {
                   Edit
                 </LinkButton>
               )}
-              {user?.role === 'admin' && <IconButton label="Delete site" icon={<Trash2 />} onClick={() => void deleteSite()} />}
+              {can('content.delete') && <IconButton label="Delete site" icon={<Trash2 />} onClick={() => void deleteSite()} />}
             </>
           )
         }

@@ -49,7 +49,7 @@ function TextSection({ title, text }: { title: string; text: string | null }) {
  */
 export default function SpeciesDetailPage() {
   const id = Number(useParams().id);
-  const { user, inAdmin, canEdit, canPublish } = useManage();
+  const { user, inAdmin, can, canEdit, canPublish } = useManage();
   const paths = usePaths();
   const navigate = useNavigate();
   const toast = useToast();
@@ -161,7 +161,7 @@ export default function SpeciesDetailPage() {
                 Edit
               </LinkButton>
             )}
-            {inAdmin && user?.role === 'admin' && <Button variant="ghost" icon={<Trash2 />} onClick={() => void remove()} aria-label="Delete species" />}
+            {can('content.delete') && <Button variant="ghost" icon={<Trash2 />} onClick={() => void remove()} aria-label="Delete species" />}
           </>
         }
       />

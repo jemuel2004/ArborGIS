@@ -1,5 +1,5 @@
 import { Navigate, useLocation, useParams, type Params } from 'react-router';
-import { isStaff } from '@shared/constants';
+import { isStaff } from '@shared/permissions';
 import { LoadingPage } from '@/components/ui/States';
 import { useAuth } from '@/hooks/auth';
 

@@ -17,7 +17,8 @@ import { avatarUrl, createSession, destroySession, revokeUserSessions } from '..
 
 export async function loadSessionUser(id: number, db?: Db): Promise<SessionUser> {
   const { avatarKey, ...row } = await one<Omit<SessionUser, 'avatarUrl'> & { avatarKey: string | null; createdAt: Date }>(
-    `SELECT id, email, full_name AS "fullName", organization, role, avatar_key AS "avatarKey", created_at AS "createdAt"
+    `SELECT id, email, full_name AS "fullName", organization, role, avatar_key AS "avatarKey", created_at AS "createdAt",
+            must_change_password AS "mustChangePassword", (privacy_consent_at IS NULL) AS "needsConsent"
        FROM users WHERE id = $1`,
     [id],
     db,
@@ -153,19 +154,31 @@ accountRouter.post('/password', async (req, res) => {
       currentPassword: ['Your current password is incorrect.'],
     });
   }
+  if (user.needsConsent && input.consent !== true) {
+    throw badRequest('Please accept the privacy notice to continue.', { consent: ['Please accept the privacy notice to continue'] });
+  }
   const hash = await hashPassword(input.newPassword);
   const revoked = await tx(async (client) => {
-    await query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, hash], client);
+    // Also ends a first sign-in: the temporary password is gone, and the person's own consent is recorded.
+    await query(
+      `UPDATE users SET password_hash = $2, must_change_password = false,
+              privacy_consent_at = coalesce(privacy_consent_at, CASE WHEN $3 THEN now() END)
+        WHERE id = $1`,
+      [user.id, hash, input.consent === true],
+      client,
+    );
     const n = await revokeUserSessions(user.id, req.sessionHash, client);
     await audit(client, req, {
       action: 'account.password',
       entity: 'user',
       entityId: user.id,
-      summary: `Changed password and signed out ${n} other session(s)`,
+      summary: user.mustChangePassword
+        ? `Replaced the temporary password${user.needsConsent ? ' and accepted the privacy notice' : ''}`
+        : `Changed password and signed out ${n} other session(s)`,
     });
     return n;
   });
-  res.json({ ok: true, otherSessionsRevoked: revoked });
+  res.json({ ok: true, otherSessionsRevoked: revoked, user: await loadSessionUser(user.id) });
 });
 
 /** Deletes the account by anonymising it: contributions stay (unattributed), personal data is removed. */

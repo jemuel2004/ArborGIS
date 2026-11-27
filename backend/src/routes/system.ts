@@ -11,7 +11,7 @@ import { AUDIT_ENTRY_SQL, audit } from '../services/audit.js';
 import { cropFrom, removeUpload, singleImageUpload, storeSquareImage } from '../services/photos.js';
 import { getLogoKey, logoUrl, setLogoKey } from '../services/settings.js';
 import { Params } from '../services/tree-queries.js';
-import { HttpError, badRequest, currentUser, requireAuth, requireRole } from '../utils/http.js';
+import { HttpError, badRequest, currentUser, requireAuth, requirePermission } from '../utils/http.js';
 
 export const systemRouter = Router();
 
@@ -48,7 +48,7 @@ systemRouter.get('/config', async (_req, res) => {
 
 // ── Branding (administrators – Admin Panel → Settings → Branding) ───────────
 /** Replaces the system logo: the original image plus the chosen square, stored as a 640 px WebP (transparency kept). */
-systemRouter.post('/branding/logo', requireRole(), uploadLimiter, singleImageUpload, async (req, res) => {
+systemRouter.post('/branding/logo', requirePermission('settings.manage'), uploadLimiter, singleImageUpload, async (req, res) => {
   const user = currentUser(req);
   if (!req.file) throw badRequest('Choose an image to upload.');
   const key = await storeSquareImage(req.file.buffer, 640, cropFrom(req.body));
@@ -64,7 +64,7 @@ systemRouter.post('/branding/logo', requireRole(), uploadLimiter, singleImageUpl
   res.json({ logoUrl: logoUrl(key) });
 });
 
-systemRouter.delete('/branding/logo', requireRole(), async (req, res) => {
+systemRouter.delete('/branding/logo', requirePermission('settings.manage'), async (req, res) => {
   const user = currentUser(req);
   const previous = await tx(async (client) => {
     const old = await setLogoKey(client, null, user.id);
@@ -103,7 +103,7 @@ systemRouter.post('/notifications/read', requireAuth, async (req, res) => {
 });
 
 // ── Audit log (administrators) ──────────────────────────────────────────────
-systemRouter.get('/audit', requireRole(), async (req, res) => {
+systemRouter.get('/audit', requirePermission('audit.view'), async (req, res) => {
   const q = auditQuerySchema.parse(req.query);
   const p = new Params();
   const where: string[] = [];
@@ -124,7 +124,7 @@ systemRouter.get('/audit', requireRole(), async (req, res) => {
 });
 
 // ── System status (administrators – Admin Panel → Settings) ─────────────────
-systemRouter.get('/system', requireRole(), async (_req, res) => {
+systemRouter.get('/system', requirePermission('settings.manage'), async (_req, res) => {
   const started = Date.now();
   let server: string | null = null;
   let latencyMs: number | null = null;

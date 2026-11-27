@@ -74,7 +74,7 @@ export default function MapPage() {
   const filters = readFilters(params);
   const assessLabel = params.get('assess');
   // In the Public Portal `isStaff` is always false: no incident overlay, rapid assessment or review filters there.
-  const { user, isStaff, canEdit } = useManage();
+  const { user, can, canEdit } = useManage();
   const paths = usePaths();
   const scope = useTreeScope();
   const { theme } = useTheme();
@@ -161,7 +161,7 @@ export default function MapPage() {
   const incidents = useQuery({
     queryKey: ['incident-points'],
     queryFn: async () => (await api.get<{ points: [number, number, number, number, number][] }>('/api/incidents/points')).points,
-    enabled: showIncidents && isStaff,
+    enabled: showIncidents && can('incidents.view'),
   });
   const hotspots = useQuery({
     queryKey: ['hotspots', scope, thematic.kind === 'hotspots' ? [thematic.metric, thematic.cell] : null],
@@ -453,7 +453,7 @@ export default function MapPage() {
   let panelTitle = '';
   let panelBody: ReactNode = null;
   if (selected !== null) {
-    panelTitle = assessLabel && isStaff ? `Rapid assessment: ${assessLabel}` : 'Tree';
+    panelTitle = assessLabel && can('records.assess') ? `Rapid assessment: ${assessLabel}` : 'Tree';
     const backToGroup =
       cluster && cluster.length > 1 ? (
         <button
@@ -470,7 +470,7 @@ export default function MapPage() {
         <TreeQuickView
           id={selected}
           actions={
-          assessLabel && isStaff ? (
+          assessLabel && can('records.assess') ? (
             <div className="space-y-2 border-t border-line pt-4">
               <p className="text-[13px] font-medium text-ink">Condition after the event</p>
               <div className="grid grid-cols-2 gap-2">
@@ -514,7 +514,7 @@ export default function MapPage() {
         onSites={setShowSites}
         showIncidents={showIncidents}
         onIncidents={setShowIncidents}
-        canSeeIncidents={isStaff}
+        canSeeIncidents={can('incidents.view')}
         thematic={thematic}
         onThematic={setThematic}
       />
@@ -570,7 +570,7 @@ export default function MapPage() {
         )}
       </div>
 
-      {assessLabel && isStaff && (
+      {assessLabel && can('records.assess') && (
         <div className="absolute inset-x-3 top-16 z-[500] mx-auto flex max-w-md items-center gap-3 rounded-lg border border-warning-ink/30 bg-warning-soft px-4 py-2.5 text-[13px] text-warning-ink shadow-md sm:top-3">
           <Info className="size-4 shrink-0" aria-hidden />
           <span className="flex-1">

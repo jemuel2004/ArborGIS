@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ARTICLE_CATEGORIES, canPublish, type PublishStatus } from '../../../shared/constants.js';
+import { ARTICLE_CATEGORIES, type PublishStatus } from '../../../shared/constants.js';
+import { canPublish } from '../../../shared/permissions.js';
 import { articleInputSchema, contentStatusParam, idParam, qp } from '../../../shared/schemas.js';
 import type { ArticleDetail, ArticleSummary } from '../../../shared/types.js';
 import { maybeOne, one, query, tx, type Db } from '../db/pool.js';
 import { audit } from '../services/audit.js';
 import { assertEditable, canView, statusFilter, statusHandler } from '../services/publishing.js';
 import { Params } from '../services/tree-queries.js';
-import { currentUser, forbidden, likePattern, notFound, requireRole } from '../utils/http.js';
+import { currentUser, forbidden, likePattern, notFound, requirePermission } from '../utils/http.js';
 
 export const articlesRouter = Router();
 
@@ -73,7 +74,7 @@ async function uniqueSlug(db: Db, title: string, excludeId?: number): Promise<st
 }
 
 /** New articles always start as drafts; an administrator publishes them. */
-articlesRouter.post('/', requireRole('expert'), async (req, res) => {
+articlesRouter.post('/', requirePermission('articles.edit'), async (req, res) => {
   const user = currentUser(req);
   const input = articleInputSchema.parse(req.body);
   const article = await tx(async (client) => {
@@ -90,7 +91,7 @@ articlesRouter.post('/', requireRole('expert'), async (req, res) => {
   res.status(201).json({ slug: article.slug, id: article.id, status: 'draft' satisfies PublishStatus });
 });
 
-articlesRouter.put('/:id', requireRole('expert'), async (req, res) => {
+articlesRouter.put('/:id', requirePermission('articles.edit'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = articleInputSchema.parse(req.body);
@@ -115,9 +116,9 @@ articlesRouter.put('/:id', requireRole('expert'), async (req, res) => {
   res.json({ slug, id });
 });
 
-articlesRouter.patch('/:id/status', requireRole(), statusHandler('articles'));
+articlesRouter.patch('/:id/status', requirePermission('content.publish'), statusHandler('articles'));
 
-articlesRouter.delete('/:id', requireRole('expert'), async (req, res) => {
+articlesRouter.delete('/:id', requirePermission('articles.edit'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   await tx(async (client) => {

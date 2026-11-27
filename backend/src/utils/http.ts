@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { hasRole, type Role } from '../../../shared/constants.js';
+import { PERMISSIONS, can, type Permission } from '../../../shared/permissions.js';
 
 export class HttpError extends Error {
   constructor(
@@ -25,12 +25,15 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   next();
 }
 
-/** Allows the listed roles (administrators are always allowed). */
-export const requireRole =
-  (...roles: Role[]) =>
+/**
+ * Allows signed-in users whose role has the permission (shared/permissions.ts – the same table the Admin Panel shows
+ * under Users → Roles & permissions). Visitors get 401, other roles 403 naming what is missing.
+ */
+export const requirePermission =
+  (permission: Permission) =>
   (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) throw unauthorized();
-    if (!hasRole(req.user.role, ...roles)) throw forbidden();
+    if (!can(req.user.role, permission)) throw forbidden(`Your role does not allow this: ${PERMISSIONS[permission].label.toLowerCase()}.`);
     next();
   };
 

@@ -37,6 +37,32 @@ export function cors(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+/**
+ * What an account that still has to finish its first sign-in may use: the setup step itself, signing out – and
+ * deleting the account, so someone given an account they do not want can refuse it without consenting first.
+ */
+const SETUP_ALLOWED = new Set([
+  'GET /auth/me',
+  'POST /auth/logout',
+  'POST /auth/logout-all',
+  'POST /account/password',
+  'DELETE /account',
+  'GET /config',
+  'GET /health',
+  'GET /health/live',
+]);
+
+/**
+ * Accounts signed in with a temporary password from an administrator (or added by one, without their own privacy
+ * consent yet) can do nothing else until they have chosen their own password – enforced here, not only in the app.
+ */
+export function accountSetupGate(req: Request, _res: Response, next: NextFunction): void {
+  if (req.user && (req.user.mustChangePassword || req.user.needsConsent) && !SETUP_ALLOWED.has(`${req.method} ${req.path}`)) {
+    throw new HttpError(403, 'Choose your own password to finish setting up your account.', 'ACCOUNT_SETUP_REQUIRED');
+  }
+  next();
+}
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function originOf(value: string | undefined): string | null {

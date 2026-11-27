@@ -6,10 +6,9 @@ import {
   RAPID_CONDITION_LABELS,
   TREE_ORIGINS,
   TREE_STATUSES,
-  hasRole,
-  isStaff,
   type HealthState,
 } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import { abovegroundBiomassKg, CARBON_FRACTION, CO2_PER_CARBON } from '../../../shared/ecology.js';
 import {
   adoptSchema,
@@ -44,7 +43,7 @@ import { DEFAULT_WOOD_DENSITY } from '../../../shared/constants.js';
 import { maybeOne, one, pool, query, tx } from '../db/pool.js';
 import { audit, notify } from '../services/audit.js';
 import { parseCsv, textOf, toCsv, xmlEscape } from '../utils/csv.js';
-import { badRequest, conflict, currentUser, forbidden, notFound, parseJsonField, requireAuth, requireRole } from '../utils/http.js';
+import { badRequest, conflict, currentUser, forbidden, notFound, parseJsonField, requireAuth, requirePermission } from '../utils/http.js';
 import { uploadLimiter } from '../middleware/rate-limit.js';
 import {
   PHOTO_JSON,
@@ -94,7 +93,7 @@ async function loadAccess(id: number, viewer: SessionUser | undefined, db: pg.Po
     db,
   );
   if (!row) throw notFound('Tree');
-  if (!row.isPublic && !isStaff(viewer?.role) && row.createdBy !== viewer?.id) throw notFound('Tree');
+  if (!row.isPublic && !can(viewer?.role, 'records.view_all') && row.createdBy !== viewer?.id) throw notFound('Tree');
   return row;
 }
 
@@ -109,14 +108,15 @@ async function isAdopter(treeId: number, userId: number | undefined): Promise<bo
 }
 
 function permissions(viewer: SessionUser | undefined, tree: TreeAccessRow, adopted: boolean) {
-  const staff = isStaff(viewer?.role);
+  const role = viewer?.role;
   const owner = !!viewer && tree.createdBy === viewer.id;
+  const pendingOwn = owner && tree.verification === 'pending';
   return {
-    canEdit: staff || (owner && tree.verification === 'pending'),
-    canDelete: viewer?.role === 'admin' || (owner && tree.verification === 'pending'),
-    canVerify: hasRole(viewer?.role, 'expert'),
-    canMeasure: !!viewer && (staff || owner || adopted) && tree.status !== 'removed',
-    canSeeExact: staff || owner || !tree.masked,
+    canEdit: can(role, 'records.edit_all') || pendingOwn,
+    canDelete: can(role, 'records.delete') || pendingOwn,
+    canVerify: can(role, 'records.verify'),
+    canMeasure: !!viewer && (can(role, 'records.edit_all') || owner || adopted) && tree.status !== 'removed',
+    canSeeExact: can(role, 'locations.sensitive') || owner || !tree.masked,
   };
 }
 
@@ -248,7 +248,7 @@ treesRouter.get('/nearby', async (req, res) => {
   const where = [
     `point(t.longitude, t.latitude) <@ box(point(${p.add(q.lng - dLng)}, ${p.add(q.lat - dLat)}), point(${p.add(q.lng + dLng)}, ${p.add(q.lat + dLat)}))`,
     // Staff check against every record; others against what they may see (public records and their own).
-    treeVisibility({ scope: isStaff(req.user?.role) ? 'manage' : 'public' }, req.user, p),
+    treeVisibility({ scope: can(req.user?.role, 'records.view_all') ? 'manage' : 'public' }, req.user, p),
     `t.status <> 'removed'`,
   ];
   if (!seesExactLocations(req.user)) {
@@ -535,7 +535,7 @@ function readImportFile(file: Express.Multer.File): Record<string, unknown>[] {
   }));
 }
 
-treesRouter.post('/import', requireRole('monitor', 'expert'), uploadLimiter, dataFileUpload(5), async (req, res) => {
+treesRouter.post('/import', requirePermission('records.import'), uploadLimiter, dataFileUpload(5), async (req, res) => {
   const user = currentUser(req);
   const options = importOptionsSchema.parse(parseJsonField((req.body as { data?: unknown } | undefined)?.data ?? '{}'));
   if (!req.file) throw badRequest('Choose a CSV or GeoJSON file to import.');
@@ -568,7 +568,7 @@ treesRouter.post('/import', requireRole('monitor', 'expert'), uploadLimiter, dat
   const report: ImportReport = { dryRun: options.dryRun, totalRows: records.length, validRows: valid.length, created: 0, errors: errors.slice(0, 200) };
   if (options.dryRun || errors.length > 0) return void res.json(report);
 
-  const verified = options.markVerified && hasRole(user.role, 'expert');
+  const verified = options.markVerified && can(user.role, 'records.verify');
   report.created = await tx(async (client) => {
     for (const r of valid) {
       const tree = await one<{ id: number }>(
@@ -604,7 +604,7 @@ treesRouter.get('/:id', async (req, res) => {
   res.json({ tree });
 });
 
-treesRouter.post('/', requireAuth, uploadLimiter, photoUpload, async (req, res) => {
+treesRouter.post('/', requirePermission('records.create'), uploadLimiter, photoUpload, async (req, res) => {
   const user = currentUser(req);
   const input = treeCreateSchema.parse(bodyData(req));
   if (input.clientId) {
@@ -614,14 +614,14 @@ treesRouter.post('/', requireAuth, uploadLimiter, photoUpload, async (req, res) 
     );
     if (existing) return void res.status(200).json({ ...existing, duplicate: true });
   }
-  const staff = isStaff(user.role);
+  const staff = can(user.role, 'records.edit_all');
   if (input.speciesId && !(await speciesSelectable(input.speciesId, staff))) {
     throw badRequest('The selected species does not exist.', { speciesId: ['Choose a species from the list'] });
   }
   if (input.siteId && !(await maybeOne('SELECT 1 FROM planting_sites WHERE id = $1', [input.siteId]))) {
     throw badRequest('The selected planting site does not exist.');
   }
-  const selfVerified = hasRole(user.role, 'expert') && input.speciesId != null;
+  const selfVerified = can(user.role, 'records.verify') && input.speciesId != null;
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
 
   const created = await withStoredImages(files, (images) =>
@@ -705,7 +705,7 @@ treesRouter.patch('/:id', requireAuth, async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = treeUpdateSchema.parse(req.body);
-  const staff = isStaff(user.role);
+  const staff = can(user.role, 'records.edit_all');
   await tx(async (client) => {
     const tree = await loadAccess(id, user, client, true);
     const perms = permissions(user, tree, false);
@@ -719,7 +719,7 @@ treesRouter.patch('/:id', requireAuth, async (req, res) => {
     const p = new Params();
     const sets = provided.filter((k) => k in UPDATE_COLUMNS).map((k) => `${UPDATE_COLUMNS[k]} = ${p.add((input as Record<string, unknown>)[k])}`);
     const speciesChanged = input.speciesId !== undefined && input.speciesId !== tree.speciesId;
-    if (speciesChanged && tree.verification === 'verified' && !hasRole(user.role, 'expert')) {
+    if (speciesChanged && tree.verification === 'verified' && !can(user.role, 'records.verify')) {
       sets.push(`verification = 'pending'`, 'verified_by = NULL', 'verified_at = NULL');
     }
     if (input.speciesId === null && tree.verification === 'verified') {
@@ -747,7 +747,7 @@ treesRouter.delete('/:id', requireAuth, async (req, res) => {
   res.status(204).end();
 });
 
-treesRouter.post('/:id/verify', requireRole('expert'), async (req, res) => {
+treesRouter.post('/:id/verify', requirePermission('records.verify'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = verifySchema.parse(req.body);
@@ -844,7 +844,7 @@ treesRouter.post('/:id/photos', requireAuth, uploadLimiter, photoUpload, async (
   res.status(201).json({ tree: await loadTreeDetail(id, user) });
 });
 
-treesRouter.post('/:id/assess', requireRole('monitor', 'expert'), async (req, res) => {
+treesRouter.post('/:id/assess', requirePermission('records.assess'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = rapidAssessmentSchema.parse(req.body);
@@ -911,7 +911,7 @@ measurementsRouter.delete('/:id', requireAuth, async (req, res) => {
       client,
     );
     if (!m) throw notFound('Measurement');
-    if (user.role !== 'admin' && m.recordedBy !== user.id) throw forbidden('Only the recorder or an administrator can delete a measurement.');
+    if (!can(user.role, 'records.delete') && m.recordedBy !== user.id) throw forbidden('Only the recorder or an administrator can delete a measurement.');
     const keys = await photoKeysFor(client, 'measurement_id = $1', [id]);
     await query('DELETE FROM tree_measurements WHERE id = $1', [id], client);
     await audit(client, req, { action: 'measurement.delete', entity: 'tree', entityId: m.treeId, summary: `Deleted measurement #${id}` });
@@ -945,9 +945,9 @@ photosRouter.delete('/:id', requireAuth, async (req, res) => {
       client,
     );
     if (!photo) throw notFound('Photo');
-    const staff = isStaff(user.role);
+    const staff = can(user.role, 'records.edit_all');
     const allowed = photo.speciesId
-      ? hasRole(user.role, 'expert')
+      ? can(user.role, 'species.edit')
       : staff || photo.uploadedBy === user.id || (photo.treeOwner === user.id && photo.treeVerification === 'pending');
     if (!allowed) throw forbidden('You cannot delete this photo.');
     await query('DELETE FROM photos WHERE id = $1', [id], client);

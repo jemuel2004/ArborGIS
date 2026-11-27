@@ -23,7 +23,7 @@ import { useStaff } from '@/services/queries';
 /** An incident report: the reporter follows its progress on the Public Portal; staff handle it in the Admin Panel. */
 export default function IncidentDetailPage() {
   const id = Number(useParams().id);
-  const { user, inAdmin } = useManage();
+  const { inAdmin, can } = useManage();
   const paths = usePaths();
   const navigate = useNavigate();
   const toast = useToast();
@@ -61,7 +61,7 @@ export default function IncidentDetailPage() {
         }
         title={`${INCIDENT_TYPE_LABELS[i.type]} #${i.id}`}
         description={`Reported ${fmt.dateTime(i.createdAt)}${i.reporter ? ` by ${i.reporter.fullName}` : i.hideIdentity ? ' anonymously' : ''}`}
-        actions={inAdmin && user?.role === 'admin' && <IconButton label="Delete incident" icon={<Trash2 />} onClick={() => void remove()} />}
+        actions={can('records.delete') && <IconButton label="Delete incident" icon={<Trash2 />} onClick={() => void remove()} />}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">

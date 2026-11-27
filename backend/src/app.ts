@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import { config } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { apiLimiter } from './middleware/rate-limit.js';
-import { cors, originCheck, requestId } from './middleware/security.js';
+import { accountSetupGate, cors, originCheck, requestId } from './middleware/security.js';
 import { apiRouter } from './routes/index.js';
 import { loadSession } from './services/session.js';
 import { uploadsHandler } from './services/storage.js';
@@ -36,7 +36,7 @@ export function createApp(): express.Express {
   // Uploaded photos (from the uploads folder or the database – UPLOAD_STORAGE): random file names, cached forever.
   app.use('/uploads', uploadsHandler());
 
-  app.use('/api', apiLimiter, express.json({ limit: '1mb' }), originCheck, loadSession, apiRouter);
+  app.use('/api', apiLimiter, express.json({ limit: '1mb' }), originCheck, loadSession, accountSetupGate, apiRouter);
 
   // A short description at the root helps when the API runs on its own domain (and suits platform health checks).
   app.get('/', (_req, res) => {

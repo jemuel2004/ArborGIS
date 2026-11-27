@@ -8,8 +8,8 @@ import {
   PHENOLOGY_LABELS,
   THREAT_LABELS,
   TREE_ORIGIN_LABELS,
-  isStaff,
 } from '@shared/constants';
+import { isStaff } from '@shared/permissions';
 import { BIOMASS_METHODS } from '@shared/ecology';
 import { formatLatLng, toDms } from '@shared/geo';
 import type { MeasurementDTO, PhotoDTO, TreeDetail } from '@shared/types';
@@ -112,7 +112,7 @@ export default function TreeDetailPage() {
     : owner
       ? { to: '/account/records', label: 'My contributions' }
       : { to: paths.map(), label: 'Map' };
-  const canReport = inAdmin ? can('monitor') : !!user;
+  const canReport = inAdmin ? can('incidents.report') : !!user;
 
   const removeTree = async () => {
     if (!(await confirm({ title: `Delete ${t.code}?`, message: 'The tree, its measurements and photos will be permanently deleted.', confirmLabel: 'Delete tree' }))) return;
@@ -266,7 +266,7 @@ export default function TreeDetailPage() {
                 photos={t.photos}
                 alt={title}
                 onDelete={user ? (ph) => void removePhoto(ph) : undefined}
-                canDelete={() => p.canEdit || (inAdmin && user?.role === 'admin')}
+                canDelete={() => p.canEdit || can('records.delete')}
                 emptyText="No photos yet – photos make verification much faster."
               />
             )}
@@ -298,7 +298,7 @@ export default function TreeDetailPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <HealthBadge health={m.health} />
-                        {!!user && ((inAdmin && user.role === 'admin') || m.recordedBy?.id === user.id) && (
+                        {!!user && (can('records.delete') || m.recordedBy?.id === user.id) && (
                           <IconButton size="sm" label="Delete measurement" icon={<Trash2 />} onClick={() => void removeMeasurement(m)} />
                         )}
                       </div>

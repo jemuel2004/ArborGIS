@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { Lock, ShieldAlert } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router';
-import { isStaff, type Role } from '@shared/constants';
+import { ROLE_LABELS } from '@shared/constants';
+import { PERMISSIONS, isStaff, type Permission } from '@shared/permissions';
 import { LinkButton } from '@/components/ui/Button';
 import { Page } from '@/components/ui/Layout';
 import { EmptyState, LoadingPage } from '@/components/ui/States';
 import { isLeaving, useAuth } from '@/hooks/auth';
-import { canOpen } from './admin-nav';
 
 function SignInRedirect() {
   const location = useLocation();
@@ -53,17 +53,24 @@ export function RequireStaff({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** A single Admin Panel module limited to some roles (administrators always pass). */
-export function RequireRole({ roles, children }: { roles: readonly Role[]; children: ReactNode }) {
-  const { user } = useAuth();
-  if (!canOpen(user?.role, { roles })) {
+/** An Admin Panel module that needs one permission (the API checks the same permission). */
+export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
+  const { user, can } = useAuth();
+  if (!can(permission)) {
     return (
       <Page>
         <EmptyState
           icon={<Lock />}
-          title="This module is not part of your role"
-          description="Ask an administrator if you need access."
-          action={<LinkButton to="/admin">Back to the dashboard</LinkButton>}
+          title="This page is not part of your role"
+          description={`It needs the permission “${PERMISSIONS[permission].label}”, which ${user ? `the ${ROLE_LABELS[user.role]} role` : 'your account'} does not have. Ask an administrator if you need it.`}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <LinkButton to="/admin">Back to the dashboard</LinkButton>
+              <LinkButton to="/admin/settings?section=access" variant="ghost">
+                See your access
+              </LinkButton>
+            </div>
+          }
         />
       </Page>
     );

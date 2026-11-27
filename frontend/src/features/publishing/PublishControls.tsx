@@ -1,5 +1,6 @@
 import { EyeOff, Globe, Info } from 'lucide-react';
-import { PUBLISH_STATUS_HINTS, canPublish as roleCanPublish, type ContentType, type PublishStatus } from '@shared/constants';
+import { PUBLISH_STATUS_HINTS, type ContentType, type PublishStatus } from '@shared/constants';
+import { canPublish as roleCanPublish } from '@shared/permissions';
 import { PublishStatusBadge } from '@/components/domain/Badges';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';

@@ -1,6 +1,6 @@
 import { Globe, LayoutDashboard, LogOut, Settings, TreeDeciduous, TriangleAlert, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router';
-import { isStaff } from '@shared/constants';
+import { isStaff } from '@shared/permissions';
 import { RoleBadge } from '@/components/domain/Badges';
 import { Avatar } from '@/components/ui/Badge';
 import { Menu, type MenuItem } from '@/components/ui/Menu';

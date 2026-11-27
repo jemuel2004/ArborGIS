@@ -11,8 +11,6 @@ import {
   ROLES,
   SPECIES_ORIGIN_LABELS,
   THREAT_LABELS,
-  canEditContent,
-  hasRole,
   type ContentType,
   type HealthState,
   type IncidentSeverity,
@@ -22,6 +20,7 @@ import {
   type SpeciesOrigin,
   type Threat,
 } from '../../../shared/constants.js';
+import { can, canEditContent } from '../../../shared/permissions.js';
 import { CARBON_FRACTION, CO2_PER_CARBON, diversityIndices } from '../../../shared/ecology.js';
 import { reportQuerySchema, statsQuerySchema } from '../../../shared/schemas.js';
 import type {
@@ -40,7 +39,7 @@ import { AUDIT_ENTRY_SQL } from '../services/audit.js';
 import { PROFILE_GAPS } from '../services/species-profile.js';
 import { PUBLIC_TREE_SQL_NO_JOIN, TREE_FROM, treeSummaryColumns } from '../services/tree-queries.js';
 import { toCsv } from '../utils/csv.js';
-import { badRequest, currentUser, requireAuth, requireRole } from '../utils/http.js';
+import { badRequest, currentUser, requireAuth, requirePermission } from '../utils/http.js';
 import { SITE_SUMMARY_SQL } from './sites.js';
 
 export const statsRouter = Router();
@@ -206,7 +205,7 @@ statsRouter.get('/public', async (req, res) => {
 });
 
 /** Full statistics for staff (Admin Panel). */
-statsRouter.get('/overview', requireRole('monitor', 'expert'), async (req, res) => {
+statsRouter.get('/overview', requirePermission('reports.view'), async (req, res) => {
   const { from, to } = statsQuerySchema.parse(req.query);
   if (from && to && from > to) throw badRequest('The start date must be before the end date.');
   res.setHeader('Cache-Control', 'private, max-age=30');
@@ -232,9 +231,8 @@ const CONTENT_TABLES: Record<ContentType, string> = {
 };
 
 /** Admin Dashboard: work waiting for the signed-in staff member, limited to the modules their role manages. */
-statsRouter.get('/admin', requireRole('monitor', 'expert'), async (req, res) => {
+statsRouter.get('/admin', requirePermission('reports.view'), async (req, res) => {
   const role = currentUser(req).role;
-  const isAdmin = role === 'admin';
   const gaps = PROFILE_GAPS('s');
   const [overviewCounts, review, content, profiles, incidents, monitoring, users, recentActivity] = await Promise.all([
     one<AdminSummary['overview']>(
@@ -244,7 +242,7 @@ statsRouter.get('/admin', requireRole('monitor', 'expert'), async (req, res) => 
               (SELECT count(*)::int FROM tree_measurements WHERE created_at > now() - interval '30 days') AS "measurementsLast30Days",
               (SELECT count(*)::int FROM tree_measurements) AS "measurementsTotal"`,
     ),
-    hasRole(role, 'expert')
+    can(role, 'records.verify')
       ? one<{ pending: number; rejectedLast30Days: number }>(
           `SELECT (count(*) FILTER (WHERE verification = 'pending'))::int AS pending,
                   (count(*) FILTER (WHERE verification = 'rejected' AND verified_at > now() - interval '30 days'))::int AS "rejectedLast30Days"
@@ -271,7 +269,7 @@ statsRouter.get('/admin', requireRole('monitor', 'expert'), async (req, res) => 
              FROM species s`,
         )
       : null,
-    hasRole(role, 'monitor')
+    can(role, 'incidents.manage')
       ? one<{ open: number; critical: number; submittedLast7Days: number }>(
           `SELECT (count(*) FILTER (WHERE status IN ('submitted', 'verified', 'in_progress')))::int AS open,
                   (count(*) FILTER (WHERE status IN ('submitted', 'verified', 'in_progress') AND severity = 'critical'))::int AS critical,
@@ -279,8 +277,8 @@ statsRouter.get('/admin', requireRole('monitor', 'expert'), async (req, res) => 
              FROM incidents`,
         )
       : null,
-    hasRole(role, 'monitor') ? monitoringCounts() : null,
-    isAdmin
+    can(role, 'monitoring.view') ? monitoringCounts() : null,
+    can(role, 'users.manage')
       ? Promise.all([
           one<{ total: number; active: number; newLast30Days: number }>(
             `SELECT count(*)::int AS total, (count(*) FILTER (WHERE is_active))::int AS active,
@@ -293,7 +291,7 @@ statsRouter.get('/admin', requireRole('monitor', 'expert'), async (req, res) => 
           byRole: Object.fromEntries(ROLES.map((r) => [r, roles.find((x) => x.role === r)?.n ?? 0])) as Record<Role, number>,
         }))
       : null,
-    isAdmin ? query<AuditEntry>(`${AUDIT_ENTRY_SQL} ORDER BY a.created_at DESC, a.id DESC LIMIT 8`) : null,
+    can(role, 'audit.view') ? query<AuditEntry>(`${AUDIT_ENTRY_SQL} ORDER BY a.created_at DESC, a.id DESC LIMIT 8`) : null,
   ]);
   const body: AdminSummary = { overview: overviewCounts, review, content, profiles, incidents, monitoring, users, recentActivity };
   res.setHeader('Cache-Control', 'no-store');
@@ -320,7 +318,7 @@ statsRouter.get('/me', requireAuth, async (req, res) => {
   res.json(body);
 });
 
-statsRouter.get('/monitoring', requireRole('monitor', 'expert'), async (req, res) => {
+statsRouter.get('/monitoring', requirePermission('monitoring.view'), async (req, res) => {
   const user = currentUser(req);
   const [due, counts, recent, sites] = await Promise.all([
     query<TreeSummary>(`SELECT ${treeSummaryColumns(user)} ${TREE_FROM} WHERE ${DUE_WHERE} ORDER BY lm.observed_on NULLS FIRST, t.id LIMIT 50`),
@@ -347,7 +345,7 @@ statsRouter.get('/monitoring', requireRole('monitor', 'expert'), async (req, res
 });
 
 // ── Reports ──────────────────────────────────────────────────────────────────
-statsRouter.get('/reports', requireRole('monitor', 'expert'), async (req, res) => {
+statsRouter.get('/reports', requirePermission('reports.view'), async (req, res) => {
   const q = reportQuerySchema.parse(req.query);
   if (q.from && q.to && q.from > q.to) throw badRequest('The start date must be before the end date.');
   const from = q.from ?? null;

@@ -57,12 +57,28 @@ export interface SessionUser {
   /** Profile photo (`/uploads/…`), or null to show initials. */
   avatarUrl: string | null;
   createdAt: string;
+  /** Signed in with a temporary password from an administrator: a new password must be chosen before anything else. */
+  mustChangePassword: boolean;
+  /** An administrator added the account: the person still has to accept the privacy notice themselves. */
+  needsConsent: boolean;
 }
 
 export interface AdminUser extends SessionUser {
   isActive: boolean;
   lastLoginAt: string | null;
   treeCount: number;
+}
+
+/** Accounts per role and status (Admin Panel → Users). */
+export interface UserSummary {
+  total: number;
+  active: number;
+  deactivated: number;
+  byRole: Record<Role, number>;
+}
+
+export interface UserList extends Paginated<AdminUser> {
+  summary: UserSummary;
 }
 
 export interface PhotoDTO {

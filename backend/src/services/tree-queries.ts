@@ -1,5 +1,5 @@
 /** SQL building blocks shared by every endpoint that reads trees (map, registry, exports, analysis). */
-import { isStaff } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import type { TreeFilters } from '../../../shared/schemas.js';
 import type { SessionUser } from '../../../shared/types.js';
 import { forbidden, likePattern } from '../utils/http.js';
@@ -17,7 +17,7 @@ export class Params {
 type Viewer = SessionUser | null | undefined;
 
 /** Staff see exact coordinates of every tree; everyone else sees sensitive species generalised. */
-export const seesExactLocations = (viewer: Viewer): boolean => isStaff(viewer?.role);
+export const seesExactLocations = (viewer: Viewer): boolean => can(viewer?.role, 'locations.sensitive');
 
 /**
  * Coordinate expressions the viewer is allowed to see. Requires aliases `t` (trees) and `s` (species).
@@ -49,7 +49,7 @@ export const PUBLIC_TREE_SQL_NO_JOIN = `(t.verification = 'verified' AND EXISTS 
 export function treeVisibility(f: Pick<Partial<TreeFilters>, 'scope' | 'verification'>, viewer: Viewer, p: Params): string {
   const own = () => (viewer ? `t.created_by = ${p.add(viewer.id)}` : null);
   if (f.scope === 'manage') {
-    if (!isStaff(viewer?.role)) throw forbidden('The management view of tree records is limited to staff.');
+    if (!can(viewer?.role, 'records.view_all')) throw forbidden('The management view of tree records is limited to staff.');
     return f.verification ? `t.verification = ${p.add(f.verification)}` : `t.verification <> 'rejected'`;
   }
   if (f.verification === 'verified') return PUBLIC_TREE_SQL;
@@ -97,7 +97,7 @@ export function treeWhere(f: Partial<TreeFilters>, viewer: Viewer, p: Params): {
   }
   if (f.q) {
     const like = p.add(likePattern(f.q));
-    const locality = isStaff(viewer?.role) ? ` OR t.locality ILIKE ${like}` : '';
+    const locality = can(viewer?.role, 'records.view_all') ? ` OR t.locality ILIKE ${like}` : '';
     w.push(
       `(t.code ILIKE ${like} OR s.common_name ILIKE ${like} OR s.scientific_name ILIKE ${like} OR t.suggested_name ILIKE ${like}${locality})`,
     );

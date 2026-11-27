@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CalendarDays, CloudUpload, Heart, KeyRound, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { BadgeCheck, CalendarDays, CloudUpload, Heart, KeyRound, RefreshCw, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { AdoptionDTO, EventSummary } from '@shared/types';
 import { TreeThumb } from '@/components/domain/Thumbs';
@@ -10,6 +10,7 @@ import { useConfirm, useToast } from '@/components/ui/feedback-context';
 import { Field } from '@/components/ui/Form';
 import { EmptyState, LoadingRows } from '@/components/ui/States';
 import { ProfileSection, SecuritySection } from '@/features/account/AccountSections';
+import { AccessSection } from '@/features/access/RoleAccess';
 import { SettingsCard, SettingsShell, type SettingsSection } from '@/features/settings/SettingsShell';
 import { api, errorMessage } from '@/services/api';
 import { markLeaving, useAuth, useSetSession } from '@/hooks/auth';
@@ -19,8 +20,8 @@ import { useOnline } from '@/hooks';
 import { removeQueued, retryQueued, syncQueue, useOfflineQueue } from '@/services/offline';
 import { PasswordInput } from '@/pages/account/PasswordInput';
 
-type Tab = 'profile' | 'security' | 'adoptions' | 'events' | 'offline' | 'privacy';
-const TABS: Tab[] = ['profile', 'security', 'adoptions', 'events', 'offline', 'privacy'];
+type Tab = 'profile' | 'security' | 'access' | 'adoptions' | 'events' | 'offline' | 'privacy';
+const TABS: Tab[] = ['profile', 'security', 'access', 'adoptions', 'events', 'offline', 'privacy'];
 
 /** Public Portal → My account. */
 export default function AccountPage() {
@@ -32,6 +33,7 @@ export default function AccountPage() {
   const sections: SettingsSection<Tab>[] = [
     { id: 'profile', label: 'Profile', icon: UserRound },
     { id: 'security', label: 'Password', icon: KeyRound },
+    { id: 'access', label: 'Role & access', icon: BadgeCheck },
     { id: 'adoptions', label: 'Adopted trees', icon: Heart },
     { id: 'events', label: 'My events', icon: CalendarDays },
     { id: 'offline', label: 'Offline uploads', icon: CloudUpload, count: queue.length || undefined },
@@ -41,6 +43,7 @@ export default function AccountPage() {
     <SettingsShell title="My account" sections={sections} active={tab} onChange={(t) => setParams(t === 'profile' ? {} : { tab: t }, { replace: true })}>
       {tab === 'profile' && <ProfileSection user={user} />}
       {tab === 'security' && <SecuritySection />}
+      {tab === 'access' && <AccessSection role={user.role} />}
       {tab === 'adoptions' && <AdoptionsTab />}
       {tab === 'events' && <EventsTab />}
       {tab === 'offline' && <OfflineTab />}

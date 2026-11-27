@@ -22,7 +22,7 @@ import { EventDateBadge } from './EventsPage';
  */
 export default function EventDetailPage() {
   const id = Number(useParams().id);
-  const { user, inAdmin, canPublish } = useManage();
+  const { user, inAdmin, can, canPublish } = useManage();
   const paths = usePaths();
   const toast = useToast();
   const confirm = useConfirm();
@@ -141,7 +141,7 @@ export default function EventDetailPage() {
               </LinkButton>
             )}
             {manage && !ev.isCancelled && !ended && <IconButton label="Cancel event" icon={<Ban />} onClick={() => void cancelEvent()} />}
-            {inAdmin && user?.role === 'admin' && <IconButton label="Delete event" icon={<Trash2 />} onClick={() => void deleteEvent()} />}
+            {can('content.delete') && <IconButton label="Delete event" icon={<Trash2 />} onClick={() => void deleteEvent()} />}
           </>
         }
       />

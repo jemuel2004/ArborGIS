@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
-import { canEditContent, type PublishStatus } from '../../../shared/constants.js';
+import { type PublishStatus } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import {
   contentStatusParam,
   idParam,
@@ -13,7 +14,7 @@ import {
 import type { FamilyDTO, SessionUser, SpeciesDetail, SpeciesOption, SpeciesSummary } from '../../../shared/types.js';
 import { maybeOne, one, query, tx } from '../db/pool.js';
 import { audit } from '../services/audit.js';
-import { badRequest, currentUser, likePattern, notFound, parseJsonField, requireRole } from '../utils/http.js';
+import { badRequest, currentUser, likePattern, notFound, parseJsonField, requirePermission } from '../utils/http.js';
 import { uploadLimiter } from '../middleware/rate-limit.js';
 import { PHOTO_JSON, SPECIES_THUMB_SQL, insertPhotos, photoKeysFor, photoUpload, removeStoredImages, withStoredImages } from '../services/photos.js';
 import { assertEditable, canView, statusFilter, statusHandler } from '../services/publishing.js';
@@ -99,7 +100,7 @@ speciesRouter.get('/', async (req, res) => {
     where.push(`EXISTS (SELECT 1 FROM species_traits st WHERE st.species_id = s.id AND st.trait = 'habitat' AND st.value = ${p.add(q.habitat)})`);
   }
   // Profiles to finish – a working list for species editors only; ignored for everyone else.
-  if (q.incomplete && canEditContent(req.user?.role, 'species')) where.push(INCOMPLETE_PROFILE_SQL('s'));
+  if (q.incomplete && can(req.user?.role, 'species.edit')) where.push(INCOMPLETE_PROFILE_SQL('s'));
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const order = {
     name: 's.common_name',
@@ -118,7 +119,7 @@ speciesRouter.get('/', async (req, res) => {
 
 export async function loadSpeciesDetail(id: number, viewer?: SessionUser): Promise<SpeciesDetail | null> {
   // Look-alikes may only point to species the viewer could open.
-  const lookalikeVisible = canEditContent(viewer?.role, 'species') ? 'true' : `o.status = 'published'`;
+  const lookalikeVisible = can(viewer?.role, 'species.edit') ? 'true' : `o.status = 'published'`;
   return maybeOne<SpeciesDetail>(
     `SELECT ${SPECIES_SUMMARY_COLUMNS},
        s.description, s.identification_notes AS "identificationNotes", s.habitat_notes AS "habitatNotes", s.uses,
@@ -264,7 +265,7 @@ async function saveSpecies(client: pg.PoolClient, data: SpeciesData, userId: num
   return speciesId;
 }
 
-speciesRouter.post('/', requireRole('expert'), async (req, res) => {
+speciesRouter.post('/', requirePermission('species.edit'), async (req, res) => {
   const user = currentUser(req);
   const data = speciesInputSchema.parse(req.body);
   const id = await tx(async (client) => {
@@ -276,7 +277,7 @@ speciesRouter.post('/', requireRole('expert'), async (req, res) => {
   res.status(201).json({ species: await loadSpeciesDetail(id, user) });
 });
 
-speciesRouter.put('/:id', requireRole('expert'), async (req, res) => {
+speciesRouter.put('/:id', requirePermission('species.edit'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const data = speciesInputSchema.parse(req.body);
@@ -289,9 +290,9 @@ speciesRouter.put('/:id', requireRole('expert'), async (req, res) => {
   res.json({ species: await loadSpeciesDetail(id, user) });
 });
 
-speciesRouter.patch('/:id/status', requireRole(), statusHandler('species'));
+speciesRouter.patch('/:id/status', requirePermission('content.publish'), statusHandler('species'));
 
-speciesRouter.delete('/:id', requireRole(), async (req, res) => {
+speciesRouter.delete('/:id', requirePermission('content.delete'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   const files = await tx(async (client) => {
     const sp = await maybeOne<{ name: string }>('SELECT common_name AS name FROM species WHERE id = $1 FOR UPDATE', [id], client);
@@ -306,7 +307,7 @@ speciesRouter.delete('/:id', requireRole(), async (req, res) => {
   res.status(204).end();
 });
 
-speciesRouter.post('/:id/photos', requireRole('expert'), uploadLimiter, photoUpload, async (req, res) => {
+speciesRouter.post('/:id/photos', requirePermission('species.edit'), uploadLimiter, photoUpload, async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const body = req.body as { data?: unknown } | undefined;

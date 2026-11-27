@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
-import { canEditContent, canPublish, hasRole, isStaff, type ContentType, type Role } from '@shared/constants';
+import type { ContentType } from '@shared/constants';
+import { can as roleCan, canEditContent, canPublish, isStaff, type Permission } from '@shared/permissions';
 import type { SessionUser } from '@shared/types';
 import { useToast } from '@/components/ui/feedback-context';
 import { useArea } from '@/lib/area';
@@ -22,13 +23,14 @@ export function useAuth() {
     user,
     loading: isLoading,
     isStaff: isStaff(user?.role),
-    can: (...roles: Role[]) => hasRole(user?.role, ...roles),
+    /** Whether the signed-in role has a permission (shared/permissions.ts – the table the API enforces). */
+    can: (permission: Permission) => roleCan(user?.role, permission),
   };
 }
 
 /**
- * Role checks for management controls. In the Public Portal they are always false – visitors and staff alike see
- * the public site exactly as it is published. In the Admin Panel they follow the signed-in role.
+ * Permission checks for management controls. In the Public Portal they are always false – visitors and staff alike
+ * see the public site exactly as it is published. In the Admin Panel they follow the signed-in role.
  * (The API enforces every rule again; these checks only decide what to show.)
  */
 export function useManage() {
@@ -38,17 +40,22 @@ export function useManage() {
     ...auth,
     inAdmin,
     isStaff: inAdmin && auth.isStaff,
-    can: (...roles: Role[]) => inAdmin && auth.can(...roles),
+    can: (permission: Permission) => inAdmin && auth.can(permission),
     canEdit: (type: ContentType) => inAdmin && canEditContent(auth.user?.role, type),
     canPublish: inAdmin && canPublish(auth.user?.role),
   };
 }
 
+/** Signed in with a temporary password (or added by an administrator): the account setup step comes first. */
+export const needsSetup = (user: SessionUser | null | undefined): boolean => !!user && (user.mustChangePassword || user.needsConsent);
+export const SETUP_PATH = '/account/setup';
+
 /**
- * Where to go after signing in: staff land on the Admin Dashboard (or the admin page they asked for);
- * everyone else returns to the page they came from on the Public Portal.
+ * Where to go after signing in: an account that still needs its own password finishes setting up first; staff then
+ * land on the Admin Dashboard (or the admin page they asked for); everyone else returns to the page they came from.
  */
 export function landingFor(user: SessionUser, next: string | null): string {
+  if (needsSetup(user)) return next && !next.startsWith(SETUP_PATH) ? `${SETUP_PATH}?next=${encodeURIComponent(safeNext(next))}` : SETUP_PATH;
   const target = safeNext(next);
   const adminTarget = target === '/admin' || target.startsWith('/admin/');
   if (isStaff(user.role)) return adminTarget ? target : '/admin';

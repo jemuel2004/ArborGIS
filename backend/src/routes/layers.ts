@@ -9,7 +9,7 @@ import { audit } from '../services/audit.js';
 import { dataFileUpload } from '../services/photos.js';
 import { canView, statusFilter, statusHandler } from '../services/publishing.js';
 import { Params } from '../services/tree-queries.js';
-import { badRequest, currentUser, notFound, parseJsonField, requireRole } from '../utils/http.js';
+import { badRequest, currentUser, notFound, parseJsonField, requirePermission } from '../utils/http.js';
 
 export const layersRouter = Router();
 
@@ -118,7 +118,7 @@ function sanitizeProperties(props: Record<string, unknown> | null | undefined): 
   return out;
 }
 
-layersRouter.post('/', requireRole(), uploadLimiter, dataFileUpload(MAX_LAYER_UPLOAD_MB), async (req, res) => {
+layersRouter.post('/', requirePermission('layers.edit'), uploadLimiter, dataFileUpload(MAX_LAYER_UPLOAD_MB), async (req, res) => {
   const user = currentUser(req);
   const meta = layerMetaSchema.parse(parseJsonField((req.body as { data?: unknown } | undefined)?.data));
   if (!req.file) throw badRequest('Choose a GeoJSON file to upload.');
@@ -210,7 +210,7 @@ layersRouter.post('/', requireRole(), uploadLimiter, dataFileUpload(MAX_LAYER_UP
   res.status(201).json({ layer: toDto(created) });
 });
 
-layersRouter.patch('/:id', requireRole(), async (req, res) => {
+layersRouter.patch('/:id', requirePermission('layers.edit'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   const input = layerUpdateSchema.parse(req.body);
   const columns: Record<string, string> = {
@@ -238,9 +238,9 @@ layersRouter.patch('/:id', requireRole(), async (req, res) => {
   res.json({ layer: toDto(updated) });
 });
 
-layersRouter.patch('/:id/status', requireRole(), statusHandler('layers'));
+layersRouter.patch('/:id/status', requirePermission('content.publish'), statusHandler('layers'));
 
-layersRouter.delete('/:id', requireRole(), async (req, res) => {
+layersRouter.delete('/:id', requirePermission('content.delete'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   await tx(async (client) => {
     const row = await maybeOne<{ name: string }>('DELETE FROM map_layers WHERE id = $1 RETURNING name', [id], client);

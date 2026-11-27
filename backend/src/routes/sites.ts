@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { SITE_PROGRAM_LABELS, canEditContent, isStaff, type PublishStatus } from '../../../shared/constants.js';
+import { SITE_PROGRAM_LABELS, type PublishStatus } from '../../../shared/constants.js';
+import { can } from '../../../shared/permissions.js';
 import { diversityIndices } from '../../../shared/ecology.js';
 import { closeRing, ringAreaHa, ringCentroid, type Ring } from '../../../shared/geo.js';
 import { batchInputSchema, contentStatusParam, idParam, siteInputSchema, survivalCheckSchema } from '../../../shared/schemas.js';
@@ -9,7 +10,7 @@ import { maybeOne, one, query, tx } from '../db/pool.js';
 import { audit } from '../services/audit.js';
 import { assertEditable, canView, statusFilter, statusHandler } from '../services/publishing.js';
 import { Params } from '../services/tree-queries.js';
-import { badRequest, currentUser, notFound, requireRole } from '../utils/http.js';
+import { badRequest, currentUser, notFound, requirePermission } from '../utils/http.js';
 
 export const sitesRouter = Router();
 
@@ -75,9 +76,9 @@ sitesRouter.get('/shapes', async (req, res) => {
 async function loadSiteDetail(id: number, viewer: SessionUser | undefined): Promise<SiteDetail> {
   const summary = await maybeOne<SiteSummary>(`${SITE_SUMMARY_SQL} WHERE ps.id = $1`, [id]);
   if (!summary || !canView(summary.status, 'sites', viewer)) throw notFound('Planting site');
-  const canManage = canEditContent(viewer?.role, 'sites');
+  const canManage = can(viewer?.role, 'sites.edit');
   // On public pages only published species are named.
-  const speciesVisible = canManage || isStaff(viewer?.role) ? 'true' : `s.status = 'published'`;
+  const speciesVisible = canManage || can(viewer?.role, 'panel.access') ? 'true' : `s.status = 'published'`;
   const extra = await one<{ description: string | null; boundary: string | null; createdBy: SiteDetail['createdBy'] }>(
     `SELECT ps.description, ps.boundary::text AS boundary,
             CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object('id', u.id, 'fullName', u.full_name) END AS "createdBy"
@@ -129,7 +130,7 @@ sitesRouter.get('/:id', async (req, res) => {
   res.json({ site });
 });
 
-sitesRouter.patch('/:id/status', requireRole(), statusHandler('sites'));
+sitesRouter.patch('/:id/status', requirePermission('content.publish'), statusHandler('sites'));
 
 function geometryFields(input: ReturnType<typeof siteInputSchema.parse>) {
   if (input.boundary) {
@@ -144,7 +145,7 @@ function geometryFields(input: ReturnType<typeof siteInputSchema.parse>) {
   return { boundary: null, areaHa: null, centerLat: input.centerLat!, centerLng: input.centerLng! };
 }
 
-sitesRouter.post('/', requireRole('monitor'), async (req, res) => {
+sitesRouter.post('/', requirePermission('sites.edit'), async (req, res) => {
   const user = currentUser(req);
   const input = siteInputSchema.parse(req.body);
   const geo = geometryFields(input);
@@ -162,7 +163,7 @@ sitesRouter.post('/', requireRole('monitor'), async (req, res) => {
   res.status(201).json({ site: await loadSiteDetail(id, req.user) });
 });
 
-sitesRouter.put('/:id', requireRole('monitor'), async (req, res) => {
+sitesRouter.put('/:id', requirePermission('sites.edit'), async (req, res) => {
   const user = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = siteInputSchema.parse(req.body);
@@ -184,7 +185,7 @@ sitesRouter.put('/:id', requireRole('monitor'), async (req, res) => {
   res.json({ site: await loadSiteDetail(id, req.user) });
 });
 
-sitesRouter.delete('/:id', requireRole(), async (req, res) => {
+sitesRouter.delete('/:id', requirePermission('content.delete'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   await tx(async (client) => {
     const row = await maybeOne<{ name: string }>('DELETE FROM planting_sites WHERE id = $1 RETURNING name', [id], client);
@@ -194,7 +195,7 @@ sitesRouter.delete('/:id', requireRole(), async (req, res) => {
   res.status(204).end();
 });
 
-sitesRouter.post('/:id/batches', requireRole('monitor'), async (req, res) => {
+sitesRouter.post('/:id/batches', requirePermission('sites.edit'), async (req, res) => {
   const user = currentUser(req);
   const siteId = idParam.parse(req.params.id);
   const input = batchInputSchema.parse(req.body);
@@ -224,7 +225,7 @@ sitesRouter.post('/:id/batches', requireRole('monitor'), async (req, res) => {
 
 export const batchesRouter = Router();
 
-batchesRouter.delete('/:id', requireRole('monitor'), async (req, res) => {
+batchesRouter.delete('/:id', requirePermission('sites.edit'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   const siteId = await tx(async (client) => {
     const row = await maybeOne<{ siteId: number }>('DELETE FROM planting_batches WHERE id = $1 RETURNING site_id AS "siteId"', [id], client);
@@ -235,7 +236,7 @@ batchesRouter.delete('/:id', requireRole('monitor'), async (req, res) => {
   res.json({ site: await loadSiteDetail(siteId, req.user) });
 });
 
-batchesRouter.post('/:id/checks', requireRole('monitor'), async (req, res) => {
+batchesRouter.post('/:id/checks', requirePermission('sites.edit'), async (req, res) => {
   const user = currentUser(req);
   const batchId = idParam.parse(req.params.id);
   const input = survivalCheckSchema.parse(req.body);
@@ -268,7 +269,7 @@ batchesRouter.post('/:id/checks', requireRole('monitor'), async (req, res) => {
 
 export const checksRouter = Router();
 
-checksRouter.delete('/:id', requireRole('monitor'), async (req, res) => {
+checksRouter.delete('/:id', requirePermission('sites.edit'), async (req, res) => {
   const id = idParam.parse(req.params.id);
   const siteId = await tx(async (client) => {
     const row = await maybeOne<{ siteId: number }>(

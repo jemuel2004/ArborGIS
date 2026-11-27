@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/feedback-context';
 import { Field, Input } from '@/components/ui/Form';
 import { api, applyFieldErrors, errorMessage } from '@/services/api';
-import { landingFor, useAuth, useSetSession } from '@/hooks/auth';
+import { landingFor, needsSetup, useAuth, useSetSession } from '@/hooks/auth';
 import { useTitle } from '@/hooks';
 import { safeNext } from '@/lib/navigation';
 import { AuthCard } from './AuthCard';
@@ -37,7 +37,8 @@ export default function LoginPage() {
       try {
         const { user: signedIn } = await api.post<{ user: SessionUser }>('/api/auth/login', values);
         await setSession(signedIn);
-        toast.success(`Welcome back, ${signedIn.fullName.split(' ')[0]}!`);
+        // A first sign-in with a temporary password goes to the setup step, which greets the person itself.
+        if (!needsSetup(signedIn)) toast.success(`Welcome back, ${signedIn.fullName.split(' ')[0]}!`);
         void navigate(landingFor(signedIn, rawNext), { replace: true });
       } catch (err) {
         if (!applyFieldErrors(err, setError, ['email', 'password'])) setFormError(errorMessage(err));

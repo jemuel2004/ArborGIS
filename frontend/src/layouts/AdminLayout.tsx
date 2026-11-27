@@ -2,7 +2,8 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, hasRole, type Role } from '@shared/constants';
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from '@shared/constants';
+import { can } from '@shared/permissions';
 import { Avatar } from '@/components/ui/Badge';
 import { LinkButton } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
@@ -50,7 +51,7 @@ function useBadges(enabled: { review: boolean; incidents: boolean }) {
 function AdminNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  const badges = useBadges({ review: hasRole(user?.role, 'expert'), incidents: hasRole(user?.role, 'monitor') });
+  const badges = useBadges({ review: can(user?.role, 'records.verify'), incidents: can(user?.role, 'incidents.manage') });
   const nav = useRef<HTMLElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
 
