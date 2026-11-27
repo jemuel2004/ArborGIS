@@ -11,7 +11,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import sharp from 'sharp';
 import { createApp } from '../src/app.js';
-import { config, parseDatabaseUrl } from '../src/config/env.js';
+import { config, parseDatabaseUrl, parseOrigins } from '../src/config/env.js';
 import { maybeOne, pool, query } from '../src/db/pool.js';
 import { hashPassword } from '../src/utils/security.js';
 
@@ -1101,10 +1101,28 @@ describe('deployment configuration', () => {
     assert.equal(parseDatabaseUrl('postgresql://u:p@localhost/db?sslmode=disable').ssl, 'off');
     assert.equal(parseDatabaseUrl('postgresql://u:p@localhost/db?sslmode=no-verify').ssl, 'no-verify');
     assert.throws(() => parseDatabaseUrl('mysql://u:p@localhost/db'), /postgresql:\/\//);
+    // Copied from a dashboard as a psql command or an .env line, with quotes.
+    for (const pasted of [`psql 'postgresql://u:p@ep-x-1.aws.neon.tech/neondb?sslmode=require'`, `DATABASE_URL="postgresql://u:p@ep-x-1.aws.neon.tech/neondb?sslmode=require"`]) {
+      assert.equal(parseDatabaseUrl(pasted).host, 'ep-x-1.aws.neon.tech', pasted);
+    }
     assert.throws(
       () => parseDatabaseUrl('postgresql://u:top-secret@localhost/bad-name'),
       (err: Error) => /letters, digits and underscores/.test(err.message) && !err.message.includes('top-secret'),
       'errors never repeat the password',
     );
+  });
+
+  test('website addresses (CORS_ORIGINS) are tidied, and a wrong entry never stops the API', () => {
+    const warnings: string[] = [];
+    const parse = (raw: string) => parseOrigins(raw, (m) => warnings.push(m));
+    assert.deepEqual(parse('https://arborgis.vercel.app'), ['https://arborgis.vercel.app']);
+    assert.deepEqual(parse(' https://arborgis.vercel.app/ , http://localhost:5173 '), ['https://arborgis.vercel.app', 'http://localhost:5173']);
+    assert.deepEqual(parse('arborgis.vercel.app'), ['https://arborgis.vercel.app'], 'https:// is added');
+    assert.deepEqual(parse('"https://arborgis.vercel.app" https://www.arborgis.ph'), ['https://arborgis.vercel.app', 'https://www.arborgis.ph'], 'quotes and spaces');
+    assert.equal(warnings.length, 0);
+    assert.deepEqual(parse('https://arborgis.vercel.app/login'), ['https://arborgis.vercel.app'], 'a page address counts as its site');
+    assert.equal(warnings.length, 1);
+    assert.deepEqual(parse('postgresql://neondb_owner:top-secret@ep-x.aws.neon.tech/neondb'), [], 'not a web address: skipped');
+    assert.ok(warnings.every((w) => !w.includes('top-secret')), 'warnings never repeat a skipped entry');
   });
 });

@@ -40,10 +40,33 @@ const bool = z
   .enum(['true', 'false', '1', '0', 'yes', 'no'])
   .transform((v) => v === 'true' || v === '1' || v === 'yes');
 
-const origins = z
-  .string()
-  .transform((v) => v.split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean))
-  .refine((list) => list.every((o) => /^https?:\/\/[^/\s]+$/.test(o)), 'List origins like https://arborgis.example.ph (no paths), comma-separated');
+/**
+ * CORS_ORIGINS: the frontend's web addresses, separated by commas or spaces. Pasted forms are tidied – quotes, a
+ * missing https://, a trailing slash or a page path – and an entry that is not a web address is skipped with a
+ * warning. A typo can therefore only make the API stricter; it never stops the API (or a deploy) from starting.
+ * Warnings never repeat a skipped entry, in case a secret was pasted into the wrong setting.
+ */
+export function parseOrigins(raw: string, warn: (message: string) => void = console.warn): string[] {
+  const list: string[] = [];
+  for (const item of raw.split(/[\s,]+/)) {
+    const value = item.replace(/^["']+|["']+$/g, '');
+    if (!value) continue;
+    let url: URL | null;
+    try {
+      url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`);
+    } catch {
+      url = null;
+    }
+    if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || !url.hostname) {
+      warn('[config] CORS_ORIGINS: skipped an entry that is not a web address (use e.g. https://arborgis.vercel.app).');
+      continue;
+    }
+    if (url.pathname !== '/' || url.search || url.hash) warn(`[config] CORS_ORIGINS: using ${url.origin} – only the address counts, not the page.`);
+    if (!list.includes(url.origin)) list.push(url.origin);
+  }
+  return list;
+}
+const origins = z.string().transform((v) => parseOrigins(v));
 
 /**
  * TRUST_PROXY – how much of X-Forwarded-For to believe:
@@ -94,9 +117,16 @@ export interface DatabaseTarget {
  * Render and most providers give). Errors never repeat the string, so the password is not printed.
  */
 export function parseDatabaseUrl(raw: string, name = 'DATABASE_URL'): DatabaseTarget {
+  // Tolerate the other forms a dashboard offers for copying: a psql command, or an .env line, with quotes.
+  const cleaned = raw
+    .trim()
+    .replace(/^psql\s+/i, '')
+    .replace(/^[A-Z][A-Z0-9_]*=/, '')
+    .replace(/^["']+|["']+$/g, '')
+    .trim();
   let url: URL;
   try {
-    url = new URL(raw.trim());
+    url = new URL(cleaned);
   } catch {
     throw new Error(`${name} is not a valid connection string. It should look like postgresql://user:password@host/database`);
   }
@@ -156,7 +186,7 @@ const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => 
 const parsed = envSchema.safeParse(rawEnv);
 if (!parsed.success) {
   const lines = parsed.error.issues.map((i) => `  • ${i.path.join('.')}: ${i.message}`).join('\n');
-  console.error(`\nInvalid ArborGIS configuration (check backend/.env):\n${lines}\n`);
+  console.error(`\nInvalid ArborGIS configuration (check backend/.env, or the environment settings on your hosting platform):\n${lines}\n`);
   process.exit(1);
 }
 const env = parsed.data;
