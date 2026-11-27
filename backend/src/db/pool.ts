@@ -37,10 +37,11 @@ export function poolConfig(database = config.db.database, target: ConnectionTarg
     // Room for a database that scales to zero when idle (Neon) to start again.
     connectionTimeoutMillis: 15_000,
     keepAlive: true,
-    statement_timeout: 30_000,
     application_name: 'arborgis',
-    // Calendar logic (today, "recorded on" dates, monitoring due dates) follows Philippine time.
-    options: '-c TimeZone=Asia/Manila',
+    // Philippine time for calendar logic (today, "recorded on" dates, monitoring due dates) and a 30-second limit per
+    // statement. Both travel as startup options, which Neon's proxy passes on to PostgreSQL (it drops a separate
+    // statement_timeout startup parameter).
+    options: '-c TimeZone=Asia/Manila -c statement_timeout=30000',
   };
 }
 
