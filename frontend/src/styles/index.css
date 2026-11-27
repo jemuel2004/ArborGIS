@@ -845,3 +845,139 @@
 .print-only {
   display: none;
 }
+
+/* ── Hero tree (components/illustrations/HeroTree) ────────────────────────────
+   A tree on the home page whose crown sways while leaves come loose, swing down, rest on the ground and fade.
+   Only transforms and opacity are animated, so it stays smooth and cheap. */
+.hero-tree {
+  --tree-leaf-1: #1f6e47;
+  --tree-leaf-2: #2f8a58;
+  --tree-leaf-3: #4ea56f;
+  --tree-leaf-4: #86c796;
+  --tree-autumn-1: #d9a63b;
+  --tree-autumn-2: #c9772f;
+  --tree-autumn-3: #a7c24f;
+  --tree-vein: rgb(255 255 255 / 0.45);
+  --tree-glow: #ffffff;
+  --tree-glow-opacity: 0.32;
+  --tree-bark: #7a5a43;
+  --tree-bark-light: #9b7759;
+  --tree-bark-dark: #5d4331;
+  --tree-shadow: rgb(24 61 40 / 0.14);
+  --tree-grass: #4f9a63;
+}
+:root[data-theme='dark'] .hero-tree {
+  --tree-leaf-1: #1d5c3c;
+  --tree-leaf-2: #2a7a4f;
+  --tree-leaf-3: #3f9963;
+  --tree-leaf-4: #6fbb86;
+  --tree-autumn-1: #d2a13f;
+  --tree-autumn-2: #c27536;
+  --tree-autumn-3: #9dba4c;
+  --tree-vein: rgb(255 255 255 / 0.28);
+  --tree-glow: #c8f0d6;
+  --tree-glow-opacity: 0.14;
+  --tree-bark: #8e6b50;
+  --tree-bark-light: #ae8a6a;
+  --tree-bark-dark: #6a4e3a;
+  --tree-shadow: rgb(0 0 0 / 0.4);
+  --tree-grass: #3f8a57;
+}
+
+/* The whole tree leans gently from its roots; the crown rustles on top of that. */
+.hero-tree__sway {
+  transform-box: view-box;
+  transform-origin: 181px 386px;
+  animation: hero-tree-sway 7s ease-in-out infinite alternate;
+}
+.hero-tree__crown {
+  transform-box: view-box;
+  transform-origin: 180px 240px;
+  animation: hero-tree-rustle 4.6s ease-in-out infinite alternate;
+}
+/* Leaves at the edge of the crown flutter on their stems. */
+.hero-tree__flutter {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: hero-tree-flutter 2.8s ease-in-out infinite alternate;
+}
+/* Each falling leaf has its own --fall (distance to the ground), --drift (swing), duration and delay. */
+.hero-tree__leaf {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation-name: hero-leaf-fall;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+@keyframes hero-tree-sway {
+  from {
+    transform: rotate(-0.8deg);
+  }
+  to {
+    transform: rotate(0.8deg);
+  }
+}
+@keyframes hero-tree-rustle {
+  from {
+    transform: rotate(-0.7deg) scale(1);
+  }
+  to {
+    transform: rotate(0.7deg) scale(1.012);
+  }
+}
+@keyframes hero-tree-flutter {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+@keyframes hero-leaf-fall {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  6% {
+    opacity: 1;
+    transform: translate(calc(var(--drift) * 0.15), calc(var(--fall) * 0.03)) rotate(10deg);
+  }
+  22% {
+    transform: translate(var(--drift), calc(var(--fall) * 0.22)) rotate(48deg);
+  }
+  40% {
+    transform: translate(calc(var(--drift) * -0.55), calc(var(--fall) * 0.44)) rotate(-28deg);
+  }
+  58% {
+    transform: translate(calc(var(--drift) * 0.7), calc(var(--fall) * 0.66)) rotate(52deg);
+  }
+  74% {
+    transform: translate(calc(var(--drift) * -0.25), calc(var(--fall) * 0.9)) rotate(-12deg);
+  }
+  /* Lands and lies flat for a moment, then fades away. */
+  80% {
+    opacity: 1;
+    transform: translate(calc(var(--drift) * -0.1), var(--fall)) rotate(84deg);
+  }
+  93% {
+    opacity: 1;
+    transform: translate(calc(var(--drift) * -0.1), var(--fall)) rotate(84deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--drift) * -0.1), var(--fall)) rotate(84deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-tree__sway,
+  .hero-tree__crown,
+  .hero-tree__flutter {
+    animation: none !important;
+  }
+  .hero-tree__leaf {
+    animation: none !important;
+    opacity: 0;
+  }
+}

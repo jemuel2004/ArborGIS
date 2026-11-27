@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { ARTICLE_CATEGORY_LABELS, MONTH_NAMES } from '@shared/constants';
 import type { ArticleSummary, DashboardStats, EventSummary, Paginated, SpeciesSummary } from '@shared/types';
 import { DenrBadge, IucnBadge, OriginBadge } from '@/components/domain/Badges';
+import { HeroTree } from '@/components/illustrations/HeroTree';
 import { SpeciesThumb } from '@/components/domain/SpeciesCard';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -117,6 +118,8 @@ export default function HomePage() {
           <ContourLines className="absolute -inset-[8%] h-[116%] w-[116%]" />
         </div>
         <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+          {/* The empty right side on wide screens: a tree standing on the hero's bottom edge, shedding leaves. */}
+          <HeroTree className="pointer-events-none absolute bottom-0 right-4 hidden w-[18rem] animate-intro [animation-delay:240ms] lg:block lg:w-[clamp(18rem,27vw,23rem)] xl:right-8 xl:w-[23rem] 2xl:-right-12 2xl:w-[26rem]" />
           <p className="animate-intro text-[13px] font-semibold uppercase tracking-[0.1em] text-accent-ink">Philippine Tree Species GIS</p>
           <h1 className="mt-3 max-w-3xl animate-intro text-[2.1rem] font-semibold leading-[1.1] tracking-tight text-ink [animation-delay:80ms] sm:text-[3rem]">
             Discover, map and protect the trees of the Philippines.
