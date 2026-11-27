@@ -1,0 +1,45 @@
+{
+  "name": "arborgis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ArborGIS – a web-based GIS for Philippine tree species identification, mapping, monitoring and conservation.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c green,cyan --kill-others-on-fail \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "start": "npm start -w backend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "npm test -w backend",
+    "test:e2e": "npm run test:e2e -w frontend",
+    "db:create": "npm run db:create -w backend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend --",
+    "db:setup": "npm run db:setup -w backend --",
+    "db:status": "npm run db:status -w backend",
+    "db:demo:clear": "npm run db:demo:clear -w backend",
+    "db:admin-password": "npm run db:admin-password -w backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.14.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.5": "11.0.5",
+    "glob@>=9.0.0 <14.0.2": "14.0.4"
+  }
+}

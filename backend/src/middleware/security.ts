@@ -1,0 +1,69 @@
+import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
+import { config } from '../config/env.js';
+import { SESSION_COOKIE, readCookie } from '../services/session.js';
+import { HttpError } from '../utils/http.js';
+
+export function requestId(req: Request, res: Response, next: NextFunction): void {
+  req.requestId = randomUUID();
+  res.setHeader('X-Request-Id', req.requestId);
+  next();
+}
+
+/**
+ * CORS for a frontend hosted on another origin (for example https://arborgis.example.ph calling
+ * https://api.arborgis.example.ph). Only origins listed in CORS_ORIGINS get access – with credentials, so the
+ * session cookie works. Requests from any other origin receive no CORS headers, so browsers block them.
+ */
+export function cors(req: Request, res: Response, next: NextFunction): void {
+  const origin = req.get('origin');
+  if (!origin) return next();
+  res.vary('Origin');
+  const allowed = config.allowedOrigins.includes(origin);
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id, Content-Disposition');
+  }
+  if (req.method === 'OPTIONS') {
+    if (allowed) {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function originOf(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * CSRF protection for cookie-authenticated requests: state-changing requests must come from an allowed origin
+ * (the API's own origin or CORS_ORIGINS). The session cookie's SameSite setting (COOKIE_SAMESITE, Lax by default)
+ * is a second line of defence.
+ */
+export function originCheck(req: Request, _res: Response, next: NextFunction): void {
+  if (SAFE_METHODS.has(req.method)) return next();
+  const origin = originOf(req.get('origin')) ?? originOf(req.get('referer'));
+  const hasSession = readCookie(req, SESSION_COOKIE) !== null;
+  if (!origin) {
+    if (hasSession) throw new HttpError(403, 'Request blocked: missing origin', 'BAD_ORIGIN');
+    return next();
+  }
+  const self = `${req.protocol}://${req.get('host') ?? ''}`;
+  if (origin !== self && !config.allowedOrigins.includes(origin)) {
+    throw new HttpError(403, 'Request blocked: origin not allowed', 'BAD_ORIGIN');
+  }
+  next();
+}

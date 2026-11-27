@@ -1,0 +1,161 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { LogOut } from 'lucide-react';
+import { useForm, useWatch } from 'react-hook-form';
+import { useNavigate } from 'react-router';
+import { passwordChangeSchema, profileSchema } from '@shared/schemas';
+import type { SessionUser } from '@shared/types';
+import { RoleBadge } from '@/components/domain/Badges';
+import { PasswordStrength } from '@/components/domain/PasswordStrength';
+import { Button } from '@/components/ui/Button';
+import { useConfirm, useToast } from '@/components/ui/feedback-context';
+import { Field, Input } from '@/components/ui/Form';
+import { meQueryKey, useSetSession } from '@/hooks/auth';
+import { useSuccessFlash } from '@/hooks/motion';
+import { fmt } from '@/lib/format';
+import { PasswordInput } from '@/pages/account/PasswordInput';
+import { api, applyFieldErrors, errorMessage } from '@/services/api';
+import { AvatarEditor } from '@/features/settings/ImageEditors';
+import { SettingsCard } from '@/features/settings/SettingsShell';
+
+/** Profile photo and personal details (Admin Panel → Settings, and My account on the Public Portal). */
+export function ProfileSection({ user }: { user: SessionUser }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [saved, flash] = useSuccessFlash();
+  const { register, handleSubmit, setError, reset, formState } = useForm({
+    resolver: zodResolver(profileSchema),
+    defaultValues: { fullName: user.fullName, organization: user.organization ?? '' },
+  });
+  const onSubmit = handleSubmit(async (values) => {
+    try {
+      const res = await api.patch<{ user: SessionUser }>('/api/account', values);
+      qc.setQueryData(meQueryKey, res.user);
+      reset({ fullName: res.user.fullName, organization: res.user.organization ?? '' });
+      flash();
+    } catch (err) {
+      if (!applyFieldErrors(err, setError, ['fullName', 'organization'])) toast.error(errorMessage(err));
+    }
+  });
+  const e = formState.errors;
+  return (
+    <>
+      <SettingsCard title="Profile photo">
+        <AvatarEditor user={user} />
+      </SettingsCard>
+      <form onSubmit={(ev) => void onSubmit(ev)} noValidate>
+        <SettingsCard
+          title="Personal details"
+          footer={
+            <>
+              <span role="status" className="sr-only">
+                {saved ? 'Changes saved' : ''}
+              </span>
+              <Button type="submit" variant="primary" loading={formState.isSubmitting} success={saved ? 'Saved' : undefined} disabled={!formState.isDirty}>
+                Save changes
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Full name" htmlFor="p-name" required error={e.fullName?.message}>
+              <Input id="p-name" autoComplete="name" invalid={!!e.fullName} {...register('fullName')} />
+            </Field>
+            <Field label="Organization" htmlFor="p-org" optional error={e.organization?.message}>
+              <Input id="p-org" autoComplete="organization" invalid={!!e.organization} {...register('organization')} />
+            </Field>
+            <Field label="Email" htmlFor="p-email">
+              <Input id="p-email" value={user.email} readOnly disabled />
+            </Field>
+            <Field label="Role" htmlFor="p-role">
+              <div id="p-role" className="flex h-10 items-center gap-2">
+                <RoleBadge role={user.role} />
+                <span className="text-[12.5px] text-ink-3">since {fmt.date(user.createdAt)}</span>
+              </div>
+            </Field>
+          </div>
+        </SettingsCard>
+      </form>
+    </>
+  );
+}
+
+/** Password change and sign-out everywhere. */
+export function SecuritySection() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const setSession = useSetSession();
+  const navigate = useNavigate();
+  const [saved, flash] = useSuccessFlash(2400);
+  const { register, handleSubmit, setError, reset, control, formState } = useForm({
+    resolver: zodResolver(passwordChangeSchema),
+    defaultValues: { currentPassword: '', newPassword: '' },
+  });
+  const newPassword = useWatch({ control, name: 'newPassword' });
+  const onSubmit = handleSubmit(async (values) => {
+    try {
+      const res = await api.post<{ otherSessionsRevoked: number }>('/api/account/password', values);
+      reset();
+      flash();
+      if (res.otherSessionsRevoked) toast.info(`Signed out of ${fmt.plural(res.otherSessionsRevoked, 'other session')}.`);
+    } catch (err) {
+      if (!applyFieldErrors(err, setError, ['currentPassword', 'newPassword'])) toast.error(errorMessage(err));
+    }
+  });
+  const logoutAll = useMutation({
+    mutationFn: () => api.post('/api/auth/logout-all'),
+    onSuccess: async () => {
+      await setSession(null);
+      toast.info('Signed out on all devices.');
+      void navigate('/login');
+    },
+    onError: (err) => toast.error(errorMessage(err)),
+  });
+  const e = formState.errors;
+  return (
+    <>
+      <form onSubmit={(ev) => void onSubmit(ev)} noValidate>
+        <SettingsCard
+          title="Password"
+          description="Use at least 10 characters – a short phrase is easy to remember."
+          footer={
+            <>
+              <span role="status" className="sr-only">
+                {saved ? 'Password updated' : ''}
+              </span>
+              <Button type="submit" variant="primary" loading={formState.isSubmitting} success={saved ? 'Password updated' : undefined}>
+                Update password
+              </Button>
+            </>
+          }
+        >
+          <div className="grid max-w-md gap-4">
+            <Field label="Current password" htmlFor="s-current" error={e.currentPassword?.message}>
+              <PasswordInput id="s-current" autoComplete="current-password" invalid={!!e.currentPassword} {...register('currentPassword')} />
+            </Field>
+            <Field label="New password" htmlFor="s-new" error={e.newPassword?.message}>
+              <PasswordInput id="s-new" autoComplete="new-password" invalid={!!e.newPassword} {...register('newPassword')} />
+              <PasswordStrength password={newPassword} />
+            </Field>
+          </div>
+        </SettingsCard>
+      </form>
+      <SettingsCard
+        title="Sessions"
+        description="Used ArborGIS on a shared or lost device? Sign out everywhere."
+        footer={
+          <Button
+            icon={<LogOut />}
+            loading={logoutAll.isPending}
+            onClick={async () => {
+              if (await confirm({ title: 'Sign out of all devices?', message: 'You will need to sign in again on every device, including this one.', confirmLabel: 'Sign out everywhere' }))
+                logoutAll.mutate();
+            }}
+          >
+            Sign out of all devices
+          </Button>
+        }
+      />
+    </>
+  );
+}

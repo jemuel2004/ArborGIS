@@ -1,0 +1,847 @@
+@import 'tailwindcss' source(none);
+@source '../';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ── Design tokens ─────────────────────────────────────────────────────────────
+   Neutral, warm surfaces; one forest-green accent. Chart & map palettes follow the
+   validated data-viz palette (series = identity, seq = magnitude, status = state). */
+:root {
+  color-scheme: light;
+  --canvas: #f4f4f1;
+  --surface: #fcfcfb;
+  --subtle: #f3f2ee;
+  --hover: #eeede8;
+  --line: #e4e2db;
+  --line-strong: #d3d1c8;
+  --ink: #141413;
+  --ink-2: #52514e;
+  --ink-3: #6b6a65;
+  --accent: #18794e;
+  --accent-hover: #146a44;
+  --accent-ink: #146a44;
+  --accent-soft: #e5f1ea;
+  --accent-line: #b9dbc7;
+  --on-accent: #ffffff;
+  --danger: #c02f2f;
+  --danger-hover: #a82828;
+  --danger-ink: #b42323;
+  --danger-soft: #fbeceb;
+  --warning-ink: #8a5300;
+  --warning-soft: #fdf3dc;
+  --info-ink: #1c5cab;
+  --info-soft: #e8f1fc;
+  --success-ink: #006300;
+  --success-soft: #e6f4e6;
+  --ring: rgb(24 121 78 / 0.45);
+  --overlay: rgb(20 20 19 / 0.42);
+  --shadow-color: 30 30 20;
+  --chart-grid: #e1e0d9;
+  --chart-axis: #c3c2b7;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --seq-1: #86b6ef;
+  --seq-2: #5598e7;
+  --seq-3: #2a78d6;
+  --seq-4: #1c5cab;
+  --seq-5: #104281;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-serious: #ec835a;
+  --status-critical: #d03b3b;
+  --marker-ring: #ffffff;
+  /* Admin Panel sidebar: a deep forest panel in both themes. */
+  --side-bg: #0d1a14;
+  --side-bg-2: #13261d;
+  --side-fg: #e9f1ec;
+  --side-muted: #a3b8ab;
+  --side-label: #75907f;
+  --side-hover: rgb(255 255 255 / 0.06);
+  --side-active: rgb(255 255 255 / 0.1);
+  --side-border: rgb(255 255 255 / 0.08);
+  --side-accent: #5fd59b;
+  /* The signed-in role on the sidebar – the same hues as the role badges: admin amber, expert blue, monitor green. */
+  --side-role-admin: #f2b84b;
+  --side-role-expert: #7ab8f5;
+  --side-role-monitor: var(--side-accent);
+  --side-role: var(--side-accent);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #111110;
+  --surface: #1a1a19;
+  --subtle: #151514;
+  --hover: #242422;
+  --line: #2c2c2a;
+  --line-strong: #3d3d3a;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #9a998f;
+  --accent: #18794e;
+  --accent-hover: #1e8b5b;
+  --accent-ink: #4cc38a;
+  --accent-soft: #15301f;
+  --accent-line: #24573b;
+  --on-accent: #ffffff;
+  --danger: #c43c3c;
+  --danger-hover: #d24a4a;
+  --danger-ink: #f08b8b;
+  --danger-soft: #3a1b1b;
+  --warning-ink: #f5c25b;
+  --warning-soft: #33280f;
+  --info-ink: #8fbcf3;
+  --info-soft: #152437;
+  --success-ink: #4cc38a;
+  --success-soft: #14301f;
+  --ring: rgb(76 195 138 / 0.5);
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-color: 0 0 0;
+  --chart-grid: #2c2c2a;
+  --chart-axis: #383835;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --seq-1: #184f95;
+  --seq-2: #256abf;
+  --seq-3: #3987e5;
+  --seq-4: #6da7ec;
+  --seq-5: #9ec5f4;
+  --marker-ring: #1a1a19;
+  --side-bg: #0b0f0d;
+  --side-bg-2: #111a15;
+  --side-fg: #e6ece8;
+  --side-muted: #98aa9f;
+  --side-label: #6c8276;
+  --side-hover: rgb(255 255 255 / 0.05);
+  --side-active: rgb(255 255 255 / 0.08);
+  --side-border: rgb(255 255 255 / 0.07);
+  --side-accent: #4cc38a;
+}
+
+[data-side-role='admin'] {
+  --side-role: var(--side-role-admin);
+}
+[data-side-role='expert'] {
+  --side-role: var(--side-role-expert);
+}
+[data-side-role='monitor'] {
+  --side-role: var(--side-role-monitor);
+}
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --breakpoint-xs: 30rem;
+  --animate-fade-in: fade-in 160ms ease-out both;
+  --animate-rise: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-scale-in: scale-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-in-left: slide-in-left 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-up: slide-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.5s linear infinite;
+  /* Motion for content changes – short and calm, like production dashboards. */
+  /* `backwards` (not `both`): once finished, the element's own transforms (e.g. hover lifts) apply again. */
+  --animate-page: page-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-enter: enter 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-exit: exit 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-pop: pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  --animate-shake: shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+  --animate-highlight: highlight 1.8s ease-out backwards;
+  --animate-intro: intro 700ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2.6s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+  --animate-check: check-draw 380ms cubic-bezier(0.65, 0, 0.35, 1) 60ms both;
+  --animate-drift: drift 60s ease-in-out infinite alternate;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: scale(0.97) translateY(4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  @keyframes slide-in-left {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes slide-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+  @keyframes page-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(8px) scale(0.99); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes exit {
+    to { opacity: 0; transform: translateX(-14px) scale(0.98); }
+  }
+  @keyframes pop {
+    0% { opacity: 0; transform: scale(0.82); }
+    60% { opacity: 1; transform: scale(1.05); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes shake {
+    10%, 90% { transform: translateX(-1px); }
+    20%, 80% { transform: translateX(3px); }
+    30%, 50%, 70% { transform: translateX(-6px); }
+    40%, 60% { transform: translateX(6px); }
+  }
+  @keyframes highlight {
+    from { background-color: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+    to { background-color: transparent; box-shadow: inset 3px 0 0 transparent; }
+  }
+  @keyframes intro {
+    from { opacity: 0; transform: translateY(16px); filter: blur(6px); }
+    to { opacity: 1; transform: none; filter: blur(0); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  @keyframes pulse-ring {
+    0% { opacity: 0.55; transform: scale(0.6); }
+    100% { opacity: 0; transform: scale(2.8); }
+  }
+  @keyframes check-draw {
+    from { stroke-dashoffset: 24; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes drift {
+    from { transform: translate3d(-1.5%, -1%, 0) scale(1.04) rotate(-0.6deg); }
+    to { transform: translate3d(1.5%, 1.2%, 0) scale(1.08) rotate(0.8deg); }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(14px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes toast-out {
+    to { opacity: 0; transform: translateX(24px) scale(0.96); }
+  }
+  @keyframes toast-progress {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-soft: var(--warning-soft);
+  --color-info-ink: var(--info-ink);
+  --color-info-soft: var(--info-soft);
+  --color-success-ink: var(--success-ink);
+  --color-success-soft: var(--success-soft);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-serious: var(--status-serious);
+  --color-status-critical: var(--status-critical);
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 1px 3px rgb(var(--shadow-color) / 0.05);
+  --shadow-md: 0 4px 12px -2px rgb(var(--shadow-color) / 0.1), 0 2px 4px -2px rgb(var(--shadow-color) / 0.06);
+  --shadow-lg: 0 18px 40px -12px rgb(var(--shadow-color) / 0.28), 0 6px 14px -6px rgb(var(--shadow-color) / 0.12);
+}
+
+/* ── Base ──────────────────────────────────────────────────────────────────── */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scrollbar-gutter: stable;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    min-height: 100dvh;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  h1, h2, h3, h4 {
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  input, textarea, select, button {
+    font: inherit;
+  }
+  input[type='number']::-webkit-inner-spin-button {
+    opacity: 0.4;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  dialog {
+    color: var(--ink);
+  }
+  dialog::backdrop {
+    background: var(--overlay);
+  }
+  /* Grid items default to min-width:auto, so truncated (nowrap) text would widen a column beyond the
+     viewport on phones. Zero-specificity so explicit utilities still win. */
+  :where(.grid) > * {
+    min-width: 0;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Motion ────────────────────────────────────────────────────────────────── */
+/* Scroll reveal (components/ui/Reveal): content eases in as it enters the viewport. */
+.reveal {
+  opacity: 0;
+  transform: translate3d(var(--reveal-x, 0), var(--reveal-y, 22px), 0) scale(var(--reveal-scale, 1));
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal[data-revealed] {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Dialogs and drawers animate in and out (native <dialog>; browsers without @starting-style simply skip it). */
+.dialog-modal,
+.dialog-drawer-left,
+.dialog-drawer-bottom {
+  transition:
+    opacity 0.2s ease,
+    transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 0.26s allow-discrete,
+    display 0.26s allow-discrete;
+}
+.dialog-modal {
+  opacity: 0;
+  transform: translateY(12px) scale(0.97);
+}
+.dialog-drawer-left {
+  transform: translateX(-100%);
+}
+.dialog-drawer-bottom {
+  transform: translateY(100%);
+}
+.dialog-modal[open],
+.dialog-drawer-left[open],
+.dialog-drawer-bottom[open] {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .dialog-modal[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  .dialog-drawer-left[open] {
+    transform: translateX(-100%);
+  }
+  .dialog-drawer-bottom[open] {
+    transform: translateY(100%);
+  }
+}
+.dialog-modal::backdrop,
+.dialog-drawer-left::backdrop,
+.dialog-drawer-bottom::backdrop {
+  animation: none;
+  background-color: transparent;
+  backdrop-filter: blur(0);
+  transition:
+    background-color 0.26s ease,
+    backdrop-filter 0.26s ease,
+    overlay 0.26s allow-discrete,
+    display 0.26s allow-discrete;
+}
+.dialog-modal[open]::backdrop,
+.dialog-drawer-left[open]::backdrop,
+.dialog-drawer-bottom[open]::backdrop {
+  background-color: var(--overlay);
+  backdrop-filter: blur(3px);
+}
+@starting-style {
+  .dialog-modal[open]::backdrop,
+  .dialog-drawer-left[open]::backdrop,
+  .dialog-drawer-bottom[open]::backdrop {
+    background-color: transparent;
+    backdrop-filter: blur(0);
+  }
+}
+
+/* Toasts: slide in, show the time left, slide out. Hovering pauses them. */
+.toast {
+  animation: toast-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.toast[data-leaving] {
+  animation: toast-out 0.2s ease-in forwards;
+}
+.toast-progress {
+  transform-origin: left;
+  animation: toast-progress var(--toast-duration, 4500ms) linear forwards;
+}
+.toast:hover .toast-progress {
+  animation-play-state: paused;
+}
+
+/* Skeleton loading: a soft light sweep. */
+.skeleton {
+  background: linear-gradient(90deg, var(--hover) 0%, var(--hover) 35%, var(--subtle) 50%, var(--hover) 65%, var(--hover) 100%);
+  background-size: 250% 100%;
+}
+
+/* Theme switch: the new theme grows out of the toggle (lib/theme.ts). */
+:root[data-theme-switching]::view-transition-old(root),
+:root[data-theme-switching]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-switching]::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Rows and cards that are being removed fade out before they leave the list. */
+[data-exiting] {
+  pointer-events: none;
+}
+
+/* Numbers that align in columns (tables, axis ticks). */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Markdown content (articles) */
+.prose-arbor {
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+.prose-arbor > * + * {
+  margin-top: 0.9em;
+}
+.prose-arbor h2 {
+  font-size: 1.3rem;
+  font-weight: 650;
+  margin-top: 1.8em;
+}
+.prose-arbor h3 {
+  font-size: 1.08rem;
+  font-weight: 650;
+  margin-top: 1.4em;
+}
+.prose-arbor ul, .prose-arbor ol {
+  padding-left: 1.4em;
+}
+.prose-arbor ul {
+  list-style: disc;
+}
+.prose-arbor ol {
+  list-style: decimal;
+}
+.prose-arbor li + li {
+  margin-top: 0.35em;
+}
+.prose-arbor a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-arbor strong {
+  font-weight: 650;
+}
+.prose-arbor blockquote {
+  border-left: 3px solid var(--accent-line);
+  padding-left: 1em;
+  color: var(--ink-2);
+}
+.prose-arbor code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--subtle);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+/* ── Leaflet theming ───────────────────────────────────────────────────────── */
+.leaflet-container {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  background: var(--subtle);
+  outline: none;
+}
+.leaflet-container a {
+  color: var(--accent-ink);
+}
+.leaflet-bar {
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  box-shadow: var(--shadow-md) !important;
+  overflow: hidden;
+}
+.leaflet-bar a {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-bottom-color: var(--line) !important;
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  font-size: 18px !important;
+}
+.leaflet-bar a:hover {
+  background: var(--hover) !important;
+}
+.leaflet-bar a.leaflet-disabled {
+  color: var(--ink-3) !important;
+  opacity: 0.5;
+}
+.leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+  color: var(--ink-2) !important;
+  font-size: 10.5px !important;
+  border-top-left-radius: 6px;
+  backdrop-filter: blur(4px);
+}
+.leaflet-control-scale-line {
+  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+  border-color: var(--ink-2) !important;
+  color: var(--ink) !important;
+}
+.leaflet-tooltip {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  padding: 6px 9px;
+  font-size: 12.5px;
+}
+.leaflet-tooltip-top::before {
+  border-top-color: var(--surface);
+}
+.leaflet-tooltip-bottom::before {
+  border-bottom-color: var(--surface);
+}
+.leaflet-tooltip-left::before {
+  border-left-color: var(--surface);
+}
+.leaflet-tooltip-right::before {
+  border-right-color: var(--surface);
+}
+/* Dark mode: OpenStreetMap tiles are inverted into a dark map (labels stay legible); imagery is dimmed. */
+[data-theme='dark'] .leaflet-tile-pane .basemap-osm {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.86) saturate(0.55);
+}
+[data-theme='dark'] .leaflet-tile-pane .basemap-imagery {
+  filter: brightness(0.8) contrast(1.05);
+}
+
+/*
+ * Tree markers: the species photo in a circle (or, for unidentified trees, a 26px marker with a tree symbol), with
+ * a white ring and a shadow so trees stand out on every base map (streets, water, satellite, dark mode).
+ * Green = tree, red = threatened species, grey = not identified yet; dashed or white with a coloured ring = awaiting
+ * review; faded = dead, fallen or removed; rounded square = location generalised to protect the species.
+ */
+.tree-pin {
+  display: grid;
+  place-items: center;
+}
+.tree-marker {
+  --pin: var(--accent);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--pin);
+  color: #fff;
+  box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgb(0 0 0 / 0.4);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.tree-marker svg {
+  width: 16px;
+  height: 16px;
+}
+.tree-marker[data-kind='1'] {
+  --pin: var(--status-critical);
+}
+.tree-marker[data-kind='2'] {
+  --pin: #6f6e66;
+}
+.tree-marker.is-pending {
+  background: #fff;
+  color: var(--pin);
+  box-shadow: inset 0 0 0 3px var(--pin), 0 0 0 2.5px #fff, 0 2px 6px rgb(0 0 0 / 0.4);
+}
+.tree-marker.is-inactive {
+  opacity: 0.6;
+  filter: grayscale(1);
+}
+.tree-marker.is-masked {
+  border-radius: 6px;
+}
+/*
+ * With a species photo: the photo fills the marker, a white ring frames it and the colour (green tree, red threatened
+ * species) becomes the outer ring. The tree symbol stays underneath in case the photo cannot load. From close up
+ * (.trees-close on the map) the photos grow so the species is easier to recognise.
+ */
+.tree-marker.has-photo {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--pin), 0 2px 8px rgb(0 0 0 / 0.45);
+}
+/* Leaflet lifts every svg on the map (z-index 200), which would put the fallback symbol on top of the photo. */
+.tree-marker.has-photo svg {
+  z-index: 0;
+}
+.tree-marker.has-photo img {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.trees-close .tree-marker.has-photo {
+  width: 44px;
+  height: 44px;
+}
+/* Waiting for review: a dashed ring instead of a solid one. */
+.tree-marker.has-photo.is-pending {
+  background: var(--pin);
+  color: #fff;
+  box-shadow: 0 0 0 2px #fff, 0 2px 8px rgb(0 0 0 / 0.45);
+  outline: 3px dashed var(--pin);
+  outline-offset: 2px;
+}
+.tree-pin:hover .tree-marker {
+  transform: scale(1.15);
+}
+.tree-pin.is-selected .tree-marker {
+  transform: scale(1.3);
+  box-shadow: 0 0 0 2.5px #fff, 0 0 0 6px var(--accent), 0 3px 10px rgb(0 0 0 / 0.45);
+}
+.tree-pin.is-selected .tree-marker.has-photo {
+  transform: scale(1.25);
+  outline: none;
+}
+/* A ring that pulses around the selected tree, so it is easy to find on the map. */
+.tree-pin.is-selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 3px solid var(--accent);
+  animation: tree-pulse 1.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes tree-pulse {
+  from {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* A group of trees: a solid green circle with the number of trees – tap it to see them. */
+.tree-cluster {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 7px color-mix(in srgb, var(--accent) 28%, transparent), 0 3px 10px rgb(0 0 0 / 0.35);
+  position: relative;
+  cursor: pointer;
+  transition: transform 140ms ease;
+}
+.tree-cluster:hover {
+  transform: scale(1.08);
+}
+.tree-cluster .threat-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--status-critical);
+  box-shadow: 0 0 0 2px #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-pin.is-selected::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+.incident-pin {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  transform: rotate(45deg);
+  background: var(--status-serious);
+  box-shadow: 0 0 0 2px var(--marker-ring), var(--shadow-md);
+}
+.incident-pin[data-severity='3'] {
+  background: var(--status-critical);
+}
+.incident-pin[data-severity='0'] {
+  background: var(--status-warning);
+}
+.incident-pin.is-closed {
+  opacity: 0.45;
+}
+.pick-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--marker-ring), var(--shadow-md);
+}
+.pick-pin::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border-radius: 999px;
+  background: var(--marker-ring);
+}
+.user-location {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #2a78d6;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 9px rgb(42 120 214 / 0.25);
+}
+.draw-vertex {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}
+
+/* ── Print ─────────────────────────────────────────────────────────────────── */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  [data-app-shell],
+  [data-app-shell] > div,
+  #main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .print-plain {
+    box-shadow: none !important;
+    border-color: #cccccc !important;
+    background: #ffffff !important;
+  }
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
+.print-only {
+  display: none;
+}
