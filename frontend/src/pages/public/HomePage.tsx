@@ -117,9 +117,13 @@ export default function HomePage() {
         <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 hidden w-[58%] [mask-image:linear-gradient(to_left,black_35%,transparent)] md:block">
           <ContourLines className="absolute -inset-[8%] h-[116%] w-[116%]" />
         </div>
+        {/*
+          The empty right side on wide screens: a tree standing on the hero's bottom edge, shedding leaves. It grows with
+          the screen (up to 30rem) and may use the page margin beyond the content column, so it is large without ever
+          coming closer than about 4rem to the text (which is at most 42rem wide).
+        */}
+        <HeroTree className="pointer-events-none absolute bottom-0 right-[max(0.5rem,calc((100vw_-_72rem)/2_-_6rem))] hidden w-[clamp(18rem,calc(63vw_-_22rem),30rem)] animate-intro [animation-delay:240ms] lg:block" />
         <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
-          {/* The empty right side on wide screens: a tree standing on the hero's bottom edge, shedding leaves. */}
-          <HeroTree className="pointer-events-none absolute bottom-0 right-4 hidden w-[18rem] animate-intro [animation-delay:240ms] lg:block lg:w-[clamp(18rem,27vw,23rem)] xl:right-8 xl:w-[23rem] 2xl:-right-12 2xl:w-[26rem]" />
           <p className="animate-intro text-[13px] font-semibold uppercase tracking-[0.1em] text-accent-ink">Philippine Tree Species GIS</p>
           <h1 className="mt-3 max-w-3xl animate-intro text-[2.1rem] font-semibold leading-[1.1] tracking-tight text-ink [animation-delay:80ms] sm:text-[3rem]">
             Discover, map and protect the trees of the Philippines.
