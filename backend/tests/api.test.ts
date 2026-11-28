@@ -966,6 +966,71 @@ describe('publishing workflow & public visibility', () => {
     assert.ok((await publicPoints()).includes(id));
   });
 
+  test('tree records: administrators take a record off the public map and publish it again', async () => {
+    const form = new FormData();
+    form.append('data', JSON.stringify({ speciesId: narraId, latitude: 14.6566, longitude: 121.0666, locality: `Hidden ${RUN}` }));
+    const created = await contributor.client.form('/api/trees', form);
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const id = created.data.id as number;
+    assert.equal((await expert.client.post(`/api/trees/${id}/verify`, { decision: 'verified' })).status, 200);
+    // A follower who adopted it while it was public keeps access later.
+    const follower = await makeUser('contributor');
+    assert.equal((await follower.client.post(`/api/trees/${id}/adopt`, {})).status, 201);
+
+    const publicIds = async (path: string) => ((await anon.get(path)).data.items as { id: number }[]).map((t) => t.id);
+    const pointIds = async () => ((await anon.get(`/api/trees/points?speciesId=${narraId}`)).data.points as number[][]).map((p) => p[0]);
+    const publicCount = async () => (await anon.get('/api/stats/public')).data.totals.trees as number;
+    const speciesCount = async () => (await anon.get(`/api/species/${narraId}`)).data.species.treeCount as number;
+    const before = { total: await publicCount(), species: await speciesCount() };
+    const detail = (await anon.get(`/api/trees/${id}`)).data.tree;
+    assert.deepEqual([detail.publication, detail.isPublic], ['published', true]);
+
+    // Only administrators may change it; the reason is checked.
+    for (const who of [expert, monitor, contributor]) {
+      assert.equal((await who.client.patch(`/api/trees/${id}/publication`, { publication: 'unpublished' })).status, 403);
+    }
+    assert.equal((await anon.patch(`/api/trees/${id}/publication`, { publication: 'unpublished' })).status, 401);
+    assert.equal((await admin.client.patch(`/api/trees/${id}/publication`, { publication: 'hidden' })).status, 400);
+    assert.equal((await admin.client.patch(`/api/trees/${id}/publication`, { publication: 'unpublished', reason: 'x'.repeat(301) })).status, 400);
+
+    const reason = 'On private property – the owner asked not to show it';
+    const off = await admin.client.patch(`/api/trees/${id}/publication`, { publication: 'unpublished', reason });
+    assert.equal(off.status, 200, JSON.stringify(off.data));
+    assert.deepEqual([off.data.tree.publication, off.data.tree.isPublic, off.data.tree.verification], ['unpublished', false, 'verified'], 'it stays verified');
+    assert.equal(off.data.tree.unpublishReason, reason);
+    assert.equal(off.data.tree.unpublishedBy.id, admin.id);
+
+    // Gone from everything public …
+    assert.equal((await anon.get(`/api/trees/${id}`)).status, 404);
+    assert.equal((await anon.get(`/api/trees/code/${created.data.code as string}`)).status, 404, 'the QR tag no longer opens it');
+    assert.ok(!(await publicIds(`/api/trees?speciesId=${narraId}&pageSize=100`)).includes(id));
+    assert.ok(!(await pointIds()).includes(id));
+    assert.equal(await publicCount(), before.total - 1, 'public statistics leave it out');
+    assert.equal(await speciesCount(), before.species - 1, 'the species page leaves it out');
+    // … but staff, the recorder and the follower still see it – only staff and the recorder learn why.
+    const staffView = await monitor.client.get(`/api/trees?scope=manage&publication=unpublished&pageSize=100`);
+    assert.ok((staffView.data.items as { id: number }[]).some((t) => t.id === id), 'staff can list unpublished records');
+    const own = await contributor.client.get(`/api/trees/${id}`);
+    assert.deepEqual([own.status, own.data.tree.unpublishReason], [200, reason]);
+    assert.deepEqual(own.data.tree.permissions.canPublish, false);
+    const followed = await follower.client.get(`/api/trees/${id}`);
+    assert.deepEqual([followed.status, followed.data.tree.unpublishReason, followed.data.tree.unpublishedBy], [200, null, null]);
+    const mine = await contributor.client.get('/api/trees?mine=true&publication=unpublished&pageSize=100');
+    assert.ok((mine.data.items as { id: number }[]).some((t) => t.id === id));
+    assert.ok((await contributor.client.get('/api/stats/me')).data.records.unpublished >= 1);
+    assert.ok(await maybeOne(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'tree.unpublished' AND body = $2`, [contributor.id, reason]), 'the recorder is told why');
+    assert.ok(await maybeOne(`SELECT 1 FROM audit_logs WHERE action = 'tree.unpublish' AND entity_id = $1`, [String(id)]), 'it is audited');
+
+    // Publishing it again brings it back everywhere and clears the reason.
+    const on = await admin.client.patch(`/api/trees/${id}/publication`, { publication: 'published' });
+    assert.equal(on.status, 200);
+    assert.deepEqual([on.data.tree.publication, on.data.tree.isPublic, on.data.tree.unpublishReason, on.data.tree.unpublishedAt], ['published', true, null, null]);
+    assert.equal((await anon.get(`/api/trees/${id}`)).status, 200);
+    assert.ok((await pointIds()).includes(id));
+    assert.equal(await publicCount(), before.total);
+    assert.equal((await admin.client.patch(`/api/trees/${id}/publication`, { publication: 'published' })).status, 200, 'publishing twice is harmless');
+  });
+
   test('CORS, photo headers and an API-only server', async () => {
     const allowed = config.allowedOrigins[0]!;
     const preflight = await fetch(`${base}/api/auth/login`, {
@@ -1266,6 +1331,7 @@ describe('roles & permissions', () => {
     { permission: 'monitoring.view', method: 'GET', path: '/api/stats/monitoring' },
     { permission: 'records.view_all', method: 'GET', path: '/api/trees?scope=manage&pageSize=1' },
     { permission: 'records.verify', method: 'POST', path: `/api/trees/${MISSING}/verify`, body: { decision: 'verified' } },
+    { permission: 'records.publish', method: 'PATCH', path: `/api/trees/${MISSING}/publication`, body: { publication: 'unpublished' } },
     { permission: 'records.import', method: 'POST', path: '/api/trees/import', body: {} },
     { permission: 'records.assess', method: 'POST', path: `/api/trees/${MISSING}/assess`, body: {} },
     { permission: 'incidents.view', method: 'GET', path: '/api/incidents/points' },

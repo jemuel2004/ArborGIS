@@ -4,7 +4,7 @@ import { Download, FileUp, Plus, TreeDeciduous } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { EXPORT_FORMAT_LABELS, EXPORT_FORMATS, TREE_STATUS_LABELS, TREE_STATUSES } from '@shared/constants';
 import type { Paginated, TreeSummary } from '@shared/types';
-import { HealthBadge, MaskedBadge, ThreatenedBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
+import { HealthBadge, MaskedBadge, PublishStatusBadge, ThreatenedBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
 import { TreeThumb } from '@/components/domain/Thumbs';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -19,14 +19,16 @@ import { fmt } from '@/lib/format';
 import { useDebounced } from '@/hooks';
 import { useSpeciesOptions } from '@/services/queries';
 import { ImportModal } from './ImportModal';
+import { TreePublishButton } from './TreePublication';
 
 const PAGE_SIZE = 25;
-const FILTERS = ['q', 'speciesId', 'siteId', 'status', 'verification', 'threatened', 'mine', 'heritage', 'mother', 'sort'] as const;
+const FILTERS = ['q', 'speciesId', 'siteId', 'status', 'verification', 'publication', 'threatened', 'mine', 'heritage', 'mother', 'sort'] as const;
 
 /** Admin Panel → Tree records: every record, including those awaiting review (staff management scope). */
 export default function TreesPage() {
   const [params, setParams] = useSearchParams();
-  const { user, isStaff } = useManage();
+  const { user, isStaff, can } = useManage();
+  const canPublish = can('records.publish');
   const paths = usePaths();
   const species = useSpeciesOptions();
   const [q, setQ] = useState(params.get('q') ?? '');
@@ -83,7 +85,7 @@ export default function TreesPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_repeat(5,minmax(0,1fr))]">
         <SearchInput
           value={q}
           onChange={(v) => {
@@ -115,6 +117,11 @@ export default function TreesPage() {
           <option value="verified">Verified</option>
           <option value="pending">Awaiting review</option>
           <option value="rejected">Rejected</option>
+        </Select>
+        <Select aria-label="Public map" value={get('publication')} onChange={(e) => set({ publication: e.target.value })}>
+          <option value="">Any visibility</option>
+          <option value="published">Published</option>
+          <option value="unpublished">Unpublished</option>
         </Select>
         <Select aria-label="Sort" value={get('sort') || 'recent'} onChange={(e) => set({ sort: e.target.value === 'recent' ? '' : e.target.value })}>
           <option value="recent">Newest first</option>
@@ -162,6 +169,11 @@ export default function TreesPage() {
                   <th scope="col" className="px-3 py-2.5 font-medium">Latest measurement</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
                   <th scope="col" className="px-5 py-2.5 font-medium">Recorded</th>
+                  {canPublish && (
+                    <th scope="col" className="px-5 py-2.5 text-right font-medium">
+                      <span className="sr-only">Public map</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -195,6 +207,7 @@ export default function TreesPage() {
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         <VerificationBadge status={t.verification} />
+                        {t.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
                         <ThreatenedBadge show={!!t.species?.isThreatened} />
                         <TreeStatusBadge status={t.status} />
                         <MaskedBadge show={t.masked} />
@@ -204,6 +217,11 @@ export default function TreesPage() {
                       {fmt.date(t.createdAt)}
                       <span className="block text-[12px] text-ink-3">{t.recordedBy?.fullName ?? '–'}</span>
                     </td>
+                    {canPublish && (
+                      <td className="px-5 py-3 text-right">
+                        <TreePublishButton tree={t} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -220,6 +238,7 @@ export default function TreesPage() {
                       </span>
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
                         <VerificationBadge status={t.verification} />
+                        {t.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
                         {t.latestMeasurement && <HealthBadge health={t.latestMeasurement.health} />}
                         <ThreatenedBadge show={!!t.species?.isThreatened} />
                       </span>

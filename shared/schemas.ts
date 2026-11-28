@@ -32,6 +32,7 @@ import {
   SPECIES_TRAITS,
   THREATS,
   TREE_ORIGINS,
+  TREE_PUBLICATIONS,
   TREE_STATUSES,
   VERIFICATION_STATUSES,
   traitOptions,
@@ -388,6 +389,8 @@ export const treeFilterSchema = z.object({
   siteId: qId,
   status: qp(z.enum([...TREE_STATUSES, 'active']).optional()),
   verification: qp(z.enum(VERIFICATION_STATUSES).optional()),
+  /** Published or unpublished records only (staff, `scope=manage`; the public only ever sees published ones). */
+  publication: qp(z.enum(TREE_PUBLICATIONS).optional()),
   origin: qp(z.enum(TREE_ORIGINS).optional()),
   speciesOrigin: qp(z.enum(SPECIES_ORIGINS).optional()),
   threatened: qBool,
@@ -431,6 +434,14 @@ export const verifySchema = z
     message: 'Tell the recorder why the record was rejected',
   });
 export type VerifyInput = z.input<typeof verifySchema>;
+
+/** An administrator publishes a tree record on the public map, or takes it off with a reason. */
+export const treePublicationSchema = z.object({
+  publication: z.enum(TREE_PUBLICATIONS),
+  /** Why the record is unpublished – shown to staff and to the person who recorded it (ignored when publishing). */
+  reason: optionalText(300),
+});
+export type TreePublicationInput = z.input<typeof treePublicationSchema>;
 
 export const rapidAssessmentSchema = z.object({
   condition: z.enum(RAPID_CONDITIONS),

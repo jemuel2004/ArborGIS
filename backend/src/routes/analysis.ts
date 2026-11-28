@@ -15,7 +15,7 @@ import type { AreaAnalysis, ChoroplethValue, HotspotCell, Recommendation, Recomm
 import { maybeOne, one, query } from '../db/pool.js';
 import { SPECIES_THUMB_SQL } from '../services/photos.js';
 import { canView } from '../services/publishing.js';
-import { PUBLIC_TREE_SQL_NO_JOIN, Params, locationExpr, treeVisibility } from '../services/tree-queries.js';
+import { PUBLIC_TREE_ROW, PUBLIC_TREE_SQL_NO_JOIN, Params, locationExpr, treeVisibility } from '../services/tree-queries.js';
 import { notFound } from '../utils/http.js';
 import { speciesSummaries } from './species.js';
 
@@ -208,7 +208,7 @@ analysisRouter.get('/recommend', async (req, res) => {
   const lng = p.add(q.lng);
   const prefilter = `AND point(t.longitude, t.latitude) <@ box(point(${p.add(q.lng - dLng - MARGIN)}, ${p.add(q.lat - dLat - MARGIN)}), point(${p.add(q.lng + dLng + MARGIN)}, ${p.add(q.lat + dLat + MARGIN)}))`;
   const nearby = await query<{ speciesId: number; n: number }>(
-    `WITH ${visibleTreesCte(req.user, 'public', p, `AND t.verification = 'verified' ${prefilter}`)}
+    `WITH ${visibleTreesCte(req.user, 'public', p, `AND ${PUBLIC_TREE_ROW('t')} ${prefilter}`)}
      SELECT species_id AS "speciesId", count(*)::int AS n FROM vt
       WHERE species_id IS NOT NULL AND haversine_m(${lat}, ${lng}, vt.lat, vt.lng) <= ${p.add(radiusM)}
       GROUP BY species_id`,
@@ -312,7 +312,7 @@ analysisRouter.get('/calendar', async (_req, res) => {
     `SELECT s.id, s.common_name AS "commonName", s.scientific_name AS "scientificName", s.is_threatened AS "isThreatened",
             s.origin, s.flowering_months AS "floweringMonths", s.fruiting_months AS "fruitingMonths", ${SPECIES_THUMB_SQL('s')} AS "thumbUrl",
             (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND t.is_mother_tree AND t.status = 'alive'
-                AND t.verification = 'verified') AS "motherTrees"
+                AND ${PUBLIC_TREE_ROW('t')}) AS "motherTrees"
        FROM species s
       WHERE s.origin IN ('native', 'endemic') AND s.status = 'published'
       ORDER BY s.common_name`,

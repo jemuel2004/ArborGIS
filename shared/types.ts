@@ -21,6 +21,7 @@ import type {
   SpeciesTrait,
   Threat,
   TreeOrigin,
+  TreePublication,
   TreeStatus,
   VerificationStatus,
 } from './constants.js';
@@ -212,7 +213,7 @@ export interface PhotoIdSuggestion {
  * speciesId: 0 when not identified; the map shows that species' photo as the marker.
  */
 export type MapPoint = [number, number, number, 0 | 1 | 2, number, number];
-export const POINT_FLAGS = { masked: 1, pending: 2, inactive: 4, heritage: 8, mother: 16 } as const;
+export const POINT_FLAGS = { masked: 1, pending: 2, inactive: 4, heritage: 8, mother: 16, unpublished: 32 } as const;
 
 export interface MapPointsResponse {
   points: MapPoint[];
@@ -237,6 +238,10 @@ export interface TreeSummary {
   masked: boolean;
   status: TreeStatus;
   verification: VerificationStatus;
+  /** An administrator can take a record off the public map; public = verified and published. */
+  publication: TreePublication;
+  /** On the Public Portal right now: verified, published, of a published species. */
+  isPublic: boolean;
   origin: TreeOrigin;
   isHeritage: boolean;
   isMotherTree: boolean;
@@ -289,12 +294,16 @@ export interface TreeDetail extends TreeSummary {
   verifiedBy: UserRef | null;
   verifiedAt: string | null;
   verificationNote: string | null;
+  /** When an administrator unpublished the record, who did it and why (staff and the recorder see this). */
+  unpublishedAt: string | null;
+  unpublishedBy: UserRef | null;
+  unpublishReason: string | null;
   speciesDetail: Pick<SpeciesSummary, 'origin' | 'iucnStatus' | 'denrStatus' | 'family'> | null;
   photos: PhotoDTO[];
   measurements: MeasurementDTO[];
   carbon: CarbonEstimate | null;
   adoption: { count: number; adoptedByMe: boolean; nickname: string | null };
-  permissions: { canEdit: boolean; canDelete: boolean; canVerify: boolean; canMeasure: boolean; canSeeExact: boolean };
+  permissions: { canEdit: boolean; canDelete: boolean; canVerify: boolean; canPublish: boolean; canMeasure: boolean; canSeeExact: boolean };
   updatedAt: string;
 }
 
@@ -636,7 +645,8 @@ export interface AdminSummary {
 
 /** A signed-in person's own part in ArborGIS (Public Portal → My contributions). */
 export interface MySummary {
-  records: { total: number; pending: number; verified: number; rejected: number };
+  /** `verified`: verified and published (on the public map); `unpublished`: taken off the public map by an administrator. */
+  records: { total: number; pending: number; verified: number; rejected: number; unpublished: number };
   adoptions: number;
   upcomingEvents: number;
   openReports: number;

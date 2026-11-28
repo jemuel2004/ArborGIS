@@ -123,19 +123,22 @@ npm run dev
 | Events | Published events; registration only for published events | Field monitors and experts (drafts), administrators (publish) |
 | Planting sites | Published sites | Field monitors (drafts), administrators (publish) |
 | Map layers | Published layers | Administrators |
-| Tree records | Records **verified** by an expert, of a published species (plus each contributor's own records, to them) | Review queue (experts), tree records (all staff) |
+| Tree records | Records **verified** by an expert, **published**, of a published species (plus each contributor's own records, to them) | Review queue (experts), tree records (all staff); administrators **unpublish** a record (with a reason the recorder sees) and publish it again |
 | Incidents | Never public (reporters see their own reports) | Field monitors (experts can read them) |
 | Statistics | Counts from public records only | Full figures on the Admin Dashboard and in reports |
 
 - Everything new starts as **Draft**. Only an **administrator** can **Publish** or **Unpublish**, and a published item
   can only be changed by an administrator – nothing reaches the public site without their approval.
 - Edits to a published item are visible on the Public Portal immediately.
+- A verified tree record is published automatically. An administrator can take it off the public map – a tree on
+  private land, or one at risk of cutting or vandalism – without changing its verification; staff, its recorder and
+  its adopters still see it, marked **Unpublished**.
 - These rules are enforced by the API on every request (list, detail, search, map, statistics, exports and
   analyses), not only by hiding buttons.
 
 ## Roles and permissions
 
-Access is role-based. Each person has one role, and each role is a fixed set of named **permissions** – 27 of them,
+Access is role-based. Each person has one role, and each role is a fixed set of named **permissions** – 28 of them,
 from "Record trees" to "Publish and unpublish content" and "Add staff, change roles…". The single table lives in
 [`shared/permissions.ts`](shared/permissions.ts) and is used everywhere: the API enforces it on every request
 (`requirePermission`), the Admin Panel shows only the modules a role may use, and administrators can read the whole

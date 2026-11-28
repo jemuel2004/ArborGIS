@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   'locations.sensitive': { group: 'records', label: 'See the exact location of sensitive (threatened) species' },
   'records.edit_all': { group: 'records', label: 'Edit any tree record, including site, heritage and mother-tree details' },
   'records.verify': { group: 'records', label: 'Verify or reject identifications (review queue)' },
+  'records.publish': { group: 'records', label: 'Publish or unpublish verified tree records on the public map' },
   'records.import': { group: 'records', label: 'Import tree records from CSV or GeoJSON files' },
   'records.delete': { group: 'records', label: 'Delete any tree record, measurement or incident report' },
   // Field work

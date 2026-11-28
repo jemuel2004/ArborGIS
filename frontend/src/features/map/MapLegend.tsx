@@ -1,3 +1,4 @@
+import { useAuth } from '@/hooks/auth';
 import { useTheme } from '@/lib/theme';
 import { breakLabels, rampIndex, sequentialRamp } from './overlays';
 
@@ -15,23 +16,26 @@ function TreeGlyph({ size }: { size: number }) {
   );
 }
 
-const MARKERS: { label: string; hint?: string; kind: 0 | 1 | 2; state?: string; photo?: boolean }[] = [
+const MARKERS: { label: string; hint?: string; kind: 0 | 1 | 2; state?: string; photo?: boolean; signedIn?: boolean }[] = [
   { label: 'A tree', hint: 'The photo shows its species, so you can recognise it.', kind: 0, photo: true },
   { label: 'Threatened species', hint: 'Red ring.', kind: 1, photo: true },
   { label: 'Not identified yet', kind: 2 },
   { label: 'Waiting for review', hint: 'Dashed ring.', kind: 0, state: 'is-pending', photo: true },
   { label: 'Location hidden to protect the species', kind: 0, state: 'is-masked', photo: true },
   { label: 'Dead, fallen or removed', kind: 0, state: 'is-inactive', photo: true },
+  // Visitors never see these; staff, recorders and adopters do.
+  { label: 'Unpublished', hint: 'Taken off the public map by an administrator. Faded, dotted ring.', kind: 0, state: 'is-unpublished', photo: true, signedIn: true },
 ];
 
 /** `samplePhoto`: a species thumbnail to show what the photo markers look like. */
 export function MapLegend({ thematic, samplePhoto }: { thematic?: { title: string; breaks: number[] } | null; samplePhoto?: string }) {
   useTheme(); // re-render the ramp when the theme changes
+  const { user } = useAuth();
   const ramp = sequentialRamp();
   return (
     <div className="space-y-4 text-[13px]">
       <ul className="space-y-2.5">
-        {MARKERS.map((m) => {
+        {MARKERS.filter((m) => !m.signedIn || user).map((m) => {
           const photo = m.photo ? samplePhoto : undefined;
           return (
             <li key={m.label} className="flex items-center gap-3 text-ink-2">

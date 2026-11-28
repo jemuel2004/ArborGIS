@@ -35,12 +35,18 @@ export function locationExpr(viewer: Viewer): { lat: string; lng: string; masked
 }
 
 /**
- * A record the public may see: verified by an expert and of a published species. Requires aliases t and s.
- * This one rule decides what the Public Portal shows on the map, in lists, exports, statistics and analyses.
+ * The record's own part of being public: verified by an expert and not unpublished by an administrator. For
+ * subqueries that already know the species is published (e.g. counts on a species page). `a` is the trees alias.
  */
-export const PUBLIC_TREE_SQL = `(t.verification = 'verified' AND s.status = 'published')`;
+export const PUBLIC_TREE_ROW = (a = 't') => `(${a}.verification = 'verified' AND ${a}.publication = 'published')`;
+
+/**
+ * A record the public may see: verified by an expert, published, and of a published species. Requires aliases t
+ * and s. This one rule decides what the Public Portal shows on the map, in lists, exports, statistics and analyses.
+ */
+export const PUBLIC_TREE_SQL = `(${PUBLIC_TREE_ROW()} AND s.status = 'published')`;
 /** The same rule for queries that do not join species. */
-export const PUBLIC_TREE_SQL_NO_JOIN = `(t.verification = 'verified' AND EXISTS (SELECT 1 FROM species vs WHERE vs.id = t.species_id AND vs.status = 'published'))`;
+export const PUBLIC_TREE_SQL_NO_JOIN = `(${PUBLIC_TREE_ROW()} AND EXISTS (SELECT 1 FROM species vs WHERE vs.id = t.species_id AND vs.status = 'published'))`;
 
 /**
  * Which records a viewer may see (aliases t and s). Public scope: published records plus the viewer's own.
@@ -71,6 +77,8 @@ export function treeWhere(f: Partial<TreeFilters>, viewer: Viewer, p: Params): {
   else if (f.status) w.push(`t.status = ${p.add(f.status)}`);
 
   w.push(treeVisibility(f, viewer, p));
+  // Combined with the visibility above, unpublished records reach visitors and contributors only when they are their own.
+  if (f.publication) w.push(`t.publication = ${p.add(f.publication)}`);
 
   if (f.ids?.length) w.push(`t.id = ANY(${p.add(f.ids)}::int[])`);
   if (f.speciesId) w.push(`t.species_id = ${p.add(f.speciesId)}`);
@@ -113,7 +121,7 @@ export function treeSummaryColumns(viewer: Viewer): string {
     round(${loc.lat}::numeric, 6)::float8 AS latitude,
     round(${loc.lng}::numeric, 6)::float8 AS longitude,
     ${loc.masked} AS masked,
-    t.status, t.verification, t.origin,
+    t.status, t.verification, t.publication, coalesce(${PUBLIC_TREE_SQL}, false) AS "isPublic", t.origin,
     t.is_heritage AS "isHeritage", t.is_mother_tree AS "isMotherTree", t.created_at AS "createdAt",
     CASE WHEN s.id IS NULL THEN NULL ELSE json_build_object('id', s.id, 'commonName', s.common_name,
       'scientificName', s.scientific_name, 'isThreatened', s.is_threatened) END AS species,

@@ -658,6 +658,12 @@
 .tree-marker.is-masked {
   border-radius: 6px;
 }
+/* Taken off the public map by an administrator (only staff, the recorder and adopters see these): faded, dotted. */
+.tree-marker.is-unpublished {
+  opacity: 0.55;
+  outline: 2px dotted var(--ink-3);
+  outline-offset: 2px;
+}
 /*
  * With a species photo: the photo fills the marker, a white ring frames it and the colour (green tree, red threatened
  * species) becomes the outer ring. The tree symbol stays underneath in case the photo cannot load. From close up

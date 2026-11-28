@@ -305,8 +305,9 @@ statsRouter.get('/me', requireAuth, async (req, res) => {
     `SELECT json_build_object(
               'total', count(t.id),
               'pending', count(t.id) FILTER (WHERE t.verification = 'pending'),
-              'verified', count(t.id) FILTER (WHERE t.verification = 'verified'),
-              'rejected', count(t.id) FILTER (WHERE t.verification = 'rejected')) AS records,
+              'verified', count(t.id) FILTER (WHERE t.verification = 'verified' AND t.publication = 'published'),
+              'rejected', count(t.id) FILTER (WHERE t.verification = 'rejected'),
+              'unpublished', count(t.id) FILTER (WHERE t.publication = 'unpublished')) AS records,
             (SELECT count(*)::int FROM tree_adoptions a WHERE a.user_id = $1) AS adoptions,
             (SELECT count(*)::int FROM event_registrations r JOIN events e ON e.id = r.event_id
               WHERE r.user_id = $1 AND e.ends_at > now() AND NOT e.is_cancelled) AS "upcomingEvents",

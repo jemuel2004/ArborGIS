@@ -3,7 +3,7 @@ import { ArrowRight, Ruler, TreeDeciduous } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatLatLng } from '@shared/geo';
 import type { TreeDetail } from '@shared/types';
-import { HealthBadge, MaskedBadge, ThreatenedBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
+import { HealthBadge, MaskedBadge, PublishStatusBadge, ThreatenedBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
 import { PhotoHero } from '@/components/domain/PhotoHero';
 import { LinkButton } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Spinner';
@@ -58,6 +58,7 @@ export function TreeQuickView({ id, actions }: { id: number; actions?: React.Rea
       </div>
       <div className="flex flex-wrap gap-1.5">
         <VerificationBadge status={t.verification} />
+        {t.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
         <ThreatenedBadge show={!!t.species?.isThreatened} />
         <TreeStatusBadge status={t.status} />
         <MaskedBadge show={t.masked} />

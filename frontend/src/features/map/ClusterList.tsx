@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import type { Paginated, TreeSummary } from '@shared/types';
-import { VerificationBadge } from '@/components/domain/Badges';
+import { PublishStatusBadge, VerificationBadge } from '@/components/domain/Badges';
 import { TreeThumb } from '@/components/domain/Thumbs';
 import { ErrorState, LoadingRows } from '@/components/ui/States';
 import { api } from '@/services/api';
@@ -33,6 +33,7 @@ export function ClusterList({ ids, scope, onPick }: { ids: number[]; scope?: str
                   <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-3">
                     <span className="tabular">{t.code}</span>
                     {t.verification !== 'verified' && <VerificationBadge status={t.verification} />}
+                    {t.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
                   </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden />

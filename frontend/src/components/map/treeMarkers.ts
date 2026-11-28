@@ -37,6 +37,7 @@ function treeIcon(kind: number, flags: number, selected: boolean, photo?: string
     if (flags & POINT_FLAGS.pending) cls.push('is-pending');
     if (flags & POINT_FLAGS.inactive) cls.push('is-inactive');
     if (flags & POINT_FLAGS.masked) cls.push('is-masked');
+    if (flags & POINT_FLAGS.unpublished) cls.push('is-unpublished');
     if (photo) cls.push('has-photo');
     const img = photo ? `<img src="${escapeAttr(photo)}" alt="" decoding="async" draggable="false">` : '';
     const size = photo ? 44 : 36;

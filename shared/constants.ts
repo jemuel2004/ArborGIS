@@ -268,6 +268,17 @@ export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
   rejected: 'Rejected',
 };
 
+/**
+ * Whether a tree record may appear on the Public Portal. A record is public when it is verified AND published;
+ * administrators can unpublish one (e.g. a tree on private land) without touching its verification.
+ */
+export const TREE_PUBLICATIONS = ['published', 'unpublished'] as const;
+export type TreePublication = (typeof TREE_PUBLICATIONS)[number];
+export const TREE_PUBLICATION_LABELS: Record<TreePublication, string> = {
+  published: 'Published',
+  unpublished: 'Unpublished',
+};
+
 export const ID_METHODS = ['manual', 'key', 'photo', 'expert', 'import'] as const;
 export type IdMethod = (typeof ID_METHODS)[number];
 export const ID_METHOD_LABELS: Record<IdMethod, string> = {

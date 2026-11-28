@@ -7,6 +7,7 @@ import {
   TREE_ORIGINS,
   TREE_STATUSES,
   type HealthState,
+  type TreePublication,
 } from '../../../shared/constants.js';
 import { can } from '../../../shared/permissions.js';
 import { abovegroundBiomassKg, CARBON_FRACTION, CO2_PER_CARBON } from '../../../shared/ecology.js';
@@ -25,6 +26,7 @@ import {
   treeCreateSchema,
   treeFilterSchema,
   treeListQuerySchema,
+  treePublicationSchema,
   treeUpdateSchema,
   verifySchema,
 } from '../../../shared/schemas.js';
@@ -79,21 +81,28 @@ interface TreeAccessRow {
   status: string;
   masked: boolean;
   isPublic: boolean;
+  publication: TreePublication;
+  adoptedByViewer: boolean;
 }
 
-/** Loads a tree the viewer may see: public records for everyone, any record for staff and for its recorder. */
+/**
+ * Loads a tree the viewer may see: public records for everyone; any record for staff and for its recorder; and a
+ * record that was taken off the public map for the people who adopted it while it was public.
+ */
 async function loadAccess(id: number, viewer: SessionUser | undefined, db: pg.Pool | pg.PoolClient = pool, lock = false) {
   const loc = locationExpr(viewer);
   const row = await maybeOne<TreeAccessRow>(
     `SELECT t.id, t.code, t.created_by AS "createdBy", t.verification, t.species_id AS "speciesId", t.status,
-            ${loc.masked} AS masked, coalesce(${PUBLIC_TREE_SQL}, false) AS "isPublic"
+            ${loc.masked} AS masked, coalesce(${PUBLIC_TREE_SQL}, false) AS "isPublic", t.publication,
+            EXISTS (SELECT 1 FROM tree_adoptions a WHERE a.tree_id = t.id AND a.user_id = $2) AS "adoptedByViewer"
        FROM trees t LEFT JOIN species s ON s.id = t.species_id
       WHERE t.id = $1 ${lock ? 'FOR UPDATE OF t' : ''}`,
-    [id],
+    [id, viewer?.id ?? null],
     db,
   );
   if (!row) throw notFound('Tree');
-  if (!row.isPublic && !can(viewer?.role, 'records.view_all') && row.createdBy !== viewer?.id) throw notFound('Tree');
+  const followsUnpublished = row.adoptedByViewer && row.publication === 'unpublished' && row.verification === 'verified';
+  if (!row.isPublic && !can(viewer?.role, 'records.view_all') && row.createdBy !== viewer?.id && !followsUnpublished) throw notFound('Tree');
   return row;
 }
 
@@ -115,6 +124,7 @@ function permissions(viewer: SessionUser | undefined, tree: TreeAccessRow, adopt
     canEdit: can(role, 'records.edit_all') || pendingOwn,
     canDelete: can(role, 'records.delete') || pendingOwn,
     canVerify: can(role, 'records.verify'),
+    canPublish: can(role, 'records.publish'),
     canMeasure: !!viewer && (can(role, 'records.edit_all') || owner || adopted) && tree.status !== 'removed',
     canSeeExact: can(role, 'locations.sensitive') || owner || !tree.masked,
   };
@@ -166,6 +176,8 @@ export async function loadTreeDetail(id: number, viewer: SessionUser | undefined
             t.id_method AS "idMethod", t.verified_at AS "verifiedAt", t.verification_note AS "verificationNote",
             t.updated_at AS "updatedAt", s.wood_density AS "woodDensity",
             CASE WHEN vu.id IS NULL THEN NULL ELSE json_build_object('id', vu.id, 'fullName', vu.full_name) END AS "verifiedBy",
+            t.unpublished_at AS "unpublishedAt", t.unpublish_reason AS "unpublishReason",
+            CASE WHEN uu.id IS NULL THEN NULL ELSE json_build_object('id', uu.id, 'fullName', uu.full_name) END AS "unpublishedBy",
             CASE WHEN s.id IS NULL THEN NULL ELSE json_build_object('origin', s.origin, 'iucnStatus', s.iucn_status,
               'denrStatus', s.denr_status, 'family', (SELECT name FROM families WHERE id = s.family_id)) END AS "speciesDetail",
             coalesce((SELECT json_agg(${PHOTO_JSON('p')} ORDER BY p.id DESC) FROM photos p WHERE p.tree_id = t.id), '[]') AS photos,
@@ -173,14 +185,19 @@ export async function loadTreeDetail(id: number, viewer: SessionUser | undefined
             (SELECT json_build_object('nickname', a.nickname) FROM tree_adoptions a WHERE a.tree_id = t.id AND a.user_id = $2) AS "myAdoption"
        ${TREE_FROM}
        LEFT JOIN users vu ON vu.id = t.verified_by
+       LEFT JOIN users uu ON uu.id = t.unpublished_by
       WHERE t.id = $1`,
     [id, viewer?.id ?? null],
   );
   const measurements = await loadMeasurements(id, access.masked);
   const adopted = row.myAdoption !== null;
   const { woodDensity, adoptionCount, myAdoption, ...rest } = row;
+  // Why a record was taken off the public map is for staff and for the person who recorded it.
+  const seesWhy = can(viewer?.role, 'records.view_all') || (!!viewer && access.createdBy === viewer.id);
   return {
     ...rest,
+    unpublishReason: seesWhy ? rest.unpublishReason : null,
+    unpublishedBy: seesWhy ? rest.unpublishedBy : null,
     measurements,
     carbon: carbonFrom(measurements, woodDensity),
     adoption: { count: adoptionCount, adoptedByMe: adopted, nickname: myAdoption?.nickname ?? null },
@@ -206,7 +223,7 @@ treesRouter.get('/points', async (req, res) => {
     text: `SELECT t.id, round(${loc.lat}::numeric, 6)::float8, round(${loc.lng}::numeric, 6)::float8,
                   CASE WHEN t.species_id IS NULL THEN 2 WHEN s.is_threatened THEN 1 ELSE 0 END,
                   ((${loc.masked})::int + (t.verification = 'pending')::int * 2 + (t.status <> 'alive')::int * 4
-                    + t.is_heritage::int * 8 + t.is_mother_tree::int * 16),
+                    + t.is_heritage::int * 8 + t.is_mother_tree::int * 16 + (t.publication = 'unpublished')::int * 32),
                   coalesce(t.species_id, 0)
              ${treeFromLite(needsLatest)} ${sql}
             ORDER BY t.id LIMIT ${MAX_POINTS + 1}`,
@@ -784,6 +801,59 @@ treesRouter.post('/:id/verify', requirePermission('records.verify'), async (req,
       entityId: id,
       summary: `${input.decision === 'verified' ? 'Verified' : 'Rejected'} ${tree.code}${species ? ` as ${species.name}` : ''}`,
     });
+  });
+  res.json({ tree: await loadTreeDetail(id, user) });
+});
+
+/**
+ * Publish a record on the public map, or take it off with a reason (administrators: `records.publish`). The
+ * verification is not touched: an unpublished record stays verified, visible to staff, its recorder and its
+ * adopters, and is public again as soon as it is published.
+ */
+treesRouter.patch('/:id/publication', requirePermission('records.publish'), async (req, res) => {
+  const user = currentUser(req);
+  const id = idParam.parse(req.params.id);
+  const input = treePublicationSchema.parse(req.body);
+  await tx(async (client) => {
+    const tree = await loadAccess(id, user, client, true);
+    if (tree.publication === input.publication) return;
+    const unpublish = input.publication === 'unpublished';
+    await query(
+      `UPDATE trees SET publication = $2::text,
+              unpublished_at = CASE WHEN $2::text = 'unpublished' THEN now() END,
+              unpublished_by = CASE WHEN $2::text = 'unpublished' THEN $3::int END,
+              unpublish_reason = CASE WHEN $2::text = 'unpublished' THEN $4::text END
+        WHERE id = $1`,
+      [id, input.publication, user.id, unpublish ? input.reason : null],
+      client,
+    );
+    await audit(client, req, {
+      action: unpublish ? 'tree.unpublish' : 'tree.publish',
+      entity: 'tree',
+      entityId: id,
+      summary: unpublish
+        ? `Took ${tree.code} off the public map${input.reason ? `: ${input.reason}` : ''}`
+        : `Published ${tree.code} on the public map again`,
+      meta: { from: tree.publication, to: input.publication },
+    });
+    await notify(
+      client,
+      [tree.createdBy],
+      unpublish
+        ? {
+            kind: 'tree.unpublished',
+            title: `${tree.code} was taken off the public map`,
+            body: input.reason ?? 'It stays verified, and you can still open it from My contributions.',
+            link: `/trees/${id}`,
+          }
+        : {
+            kind: 'tree.published',
+            title: `${tree.code} is published on the public map again`,
+            body: tree.verification === 'verified' ? null : 'It appears on the map once an expert verifies it.',
+            link: `/trees/${id}`,
+          },
+      user.id,
+    );
   });
   res.json({ tree: await loadTreeDetail(id, user) });
 });

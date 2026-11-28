@@ -20,7 +20,7 @@ import { PHOTO_JSON, SPECIES_THUMB_SQL, insertPhotos, photoKeysFor, photoUpload,
 import { assertEditable, canView, statusFilter, statusHandler } from '../services/publishing.js';
 import { INCOMPLETE_PROFILE_SQL } from '../services/species-profile.js';
 import { invalidateTraitIndex } from '../services/trait-index.js';
-import { Params } from '../services/tree-queries.js';
+import { PUBLIC_TREE_ROW, Params } from '../services/tree-queries.js';
 
 export const SPECIES_SUMMARY_COLUMNS = `
   s.id, s.scientific_name AS "scientificName", s.authority, s.common_name AS "commonName",
@@ -30,9 +30,9 @@ export const SPECIES_SUMMARY_COLUMNS = `
   coalesce(
     (SELECT ${PHOTO_JSON('p')} FROM photos p WHERE p.species_id = s.id ORDER BY (p.part = 'whole') DESC, p.id LIMIT 1),
     (SELECT ${PHOTO_JSON('p')} FROM photos p JOIN trees pt ON pt.id = p.tree_id
-      WHERE pt.species_id = s.id AND pt.verification = 'verified' ORDER BY (p.part = 'whole') DESC, p.id DESC LIMIT 1)
+      WHERE pt.species_id = s.id AND ${PUBLIC_TREE_ROW('pt')} ORDER BY (p.part = 'whole') DESC, p.id DESC LIMIT 1)
   ) AS "coverPhoto",
-  (SELECT count(*)::int FROM trees ct WHERE ct.species_id = s.id AND ct.verification = 'verified') AS "treeCount"`;
+  (SELECT count(*)::int FROM trees ct WHERE ct.species_id = s.id AND ${PUBLIC_TREE_ROW('ct')}) AS "treeCount"`;
 
 export const SPECIES_FROM = 'FROM species s JOIN families f ON f.id = s.family_id';
 
@@ -135,7 +135,7 @@ export async function loadSpeciesDetail(id: number, viewer?: SessionUser): Promi
        coalesce((SELECT json_agg(${PHOTO_JSON('p')} ORDER BY p.id) FROM photos p WHERE p.species_id = s.id), '[]') AS photos,
        coalesce((SELECT json_agg(x.photo) FROM (
                    SELECT ${PHOTO_JSON('p')} AS photo FROM photos p JOIN trees pt ON pt.id = p.tree_id
-                    WHERE pt.species_id = s.id AND pt.verification = 'verified'
+                    WHERE pt.species_id = s.id AND ${PUBLIC_TREE_ROW('pt')}
                     ORDER BY p.id DESC LIMIT 12) x), '[]') AS "fieldPhotos",
        coalesce((SELECT json_agg(json_build_object('id', o.id, 'commonName', o.common_name, 'scientificName', o.scientific_name,
                                                    'isThreatened', o.is_threatened, 'note', l.note,
@@ -144,10 +144,10 @@ export async function loadSpeciesDetail(id: number, viewer?: SessionUser): Promi
                    JOIN species o ON o.id = CASE WHEN l.species_a = s.id THEN l.species_b ELSE l.species_a END
                   WHERE s.id IN (l.species_a, l.species_b) AND ${lookalikeVisible}), '[]') AS lookalikes,
        json_build_object(
-         'trees', (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND t.verification = 'verified'),
-         'verified', (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND t.verification = 'verified'),
+         'trees', (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND ${PUBLIC_TREE_ROW('t')}),
+         'verified', (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND ${PUBLIC_TREE_ROW('t')}),
          'motherTrees', (SELECT count(*)::int FROM trees t WHERE t.species_id = s.id AND t.is_mother_tree AND t.status = 'alive'
-                           AND t.verification = 'verified'),
+                           AND ${PUBLIC_TREE_ROW('t')}),
          'sites', (SELECT count(DISTINCT b.site_id)::int FROM planting_batches b JOIN planting_sites ps ON ps.id = b.site_id
                     WHERE b.species_id = s.id AND ps.status = 'published')) AS stats
      ${SPECIES_FROM} WHERE s.id = $1`,

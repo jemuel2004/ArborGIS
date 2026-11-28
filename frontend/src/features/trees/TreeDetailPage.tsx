@@ -14,7 +14,15 @@ import { BIOMASS_METHODS } from '@shared/ecology';
 import { formatLatLng, toDms } from '@shared/geo';
 import type { MeasurementDTO, PhotoDTO, TreeDetail } from '@shared/types';
 import { GrowthChart } from '@/components/charts/GrowthChart';
-import { HealthBadge, MaskedBadge, OriginBadge, ThreatenedBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
+import {
+  HealthBadge,
+  MaskedBadge,
+  OriginBadge,
+  PublishStatusBadge,
+  ThreatenedBadge,
+  TreeStatusBadge,
+  VerificationBadge,
+} from '@/components/domain/Badges';
 import { PhotoGallery } from '@/components/domain/PhotoGallery';
 import { PhotoPicker, type PickedPhoto } from '@/components/domain/PhotoPicker';
 import { MiniMap } from '@/components/map/MiniMap';
@@ -35,6 +43,7 @@ import { fmt } from '@/lib/format';
 import { photoFormData } from '@/lib/images';
 import { MeasurementModal } from './MeasurementModal';
 import { QrTagModal } from './QrTag';
+import { TreePublicationNotice } from './TreePublication';
 import { VerifyPanel } from './VerifyPanel';
 
 /**
@@ -167,6 +176,7 @@ export default function TreeDetailPage() {
           <div className="flex flex-wrap gap-1.5">
             <Badge tone="neutral">{t.code}</Badge>
             <VerificationBadge status={t.verification} />
+            {t.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
             <ThreatenedBadge show={!!t.species?.isThreatened} />
             {t.isHeritage && <Badge tone="accent">Heritage tree</Badge>}
             {t.isMotherTree && <Badge tone="accent">Mother tree</Badge>}
@@ -221,6 +231,7 @@ export default function TreeDetailPage() {
         }
       />
 
+      <TreePublicationNotice tree={t} />
       {t.verification === 'rejected' && t.verificationNote && (
         <div role="status" className="mb-6 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-[14px] text-danger-ink">
           <strong>Rejected by the reviewer:</strong> {t.verificationNote}

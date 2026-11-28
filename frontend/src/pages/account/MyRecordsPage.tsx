@@ -3,7 +3,7 @@ import { CalendarDays, Download, Heart, Plus, TreeDeciduous, TriangleAlert } fro
 import { Link, useSearchParams } from 'react-router';
 import { EXPORT_FORMAT_LABELS, EXPORT_FORMATS, type VerificationStatus } from '@shared/constants';
 import type { MySummary, Paginated, TreeSummary } from '@shared/types';
-import { TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
+import { PublishStatusBadge, TreeStatusBadge, VerificationBadge } from '@/components/domain/Badges';
 import { TreeThumb } from '@/components/domain/Thumbs';
 import { Button, LinkButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -15,13 +15,15 @@ import { fmt } from '@/lib/format';
 import { api, buildUrl } from '@/services/api';
 import { useMySummary } from '@/services/queries';
 
-type Filter = 'all' | VerificationStatus;
+type Filter = 'all' | VerificationStatus | 'unpublished';
 /** The four numbers at the top double as the filter for the list below. */
 const FILTERS: { value: Filter; label: string; hint: string; count: keyof MySummary['records'] }[] = [
   { value: 'all', label: 'Trees I recorded', hint: 'Everything you sent', count: 'total' },
   { value: 'pending', label: 'Waiting for review', hint: 'An expert will check them', count: 'pending' },
   { value: 'verified', label: 'On the public map', hint: 'Verified by an expert', count: 'verified' },
   { value: 'rejected', label: 'Not accepted', hint: 'See the reason on each record', count: 'rejected' },
+  // Shown only when an administrator took one of the person's records off the public map.
+  { value: 'unpublished', label: 'Taken off the map', hint: 'By an administrator – see why on each record', count: 'unpublished' },
 ];
 const isFilter = (v: string | null): v is Filter => FILTERS.some((f) => f.value === v);
 
@@ -35,12 +37,14 @@ export default function MyRecordsPage() {
   const filter: Filter = isFilter(raw) ? raw : 'all';
   const page = Math.max(1, Number(params.get('page')) || 1);
   const summary = useMySummary().data;
+  const shownFilters = FILTERS.filter((f) => f.value !== 'unpublished' || filter === 'unpublished' || (summary?.records.unpublished ?? 0) > 0);
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['trees', 'mine', filter, page],
     queryFn: () =>
       api.get<Paginated<TreeSummary>>('/api/trees', {
         mine: true,
-        verification: filter === 'all' ? undefined : filter,
+        verification: filter === 'all' || filter === 'unpublished' ? undefined : filter,
+        publication: filter === 'verified' ? 'published' : filter === 'unpublished' ? 'unpublished' : undefined,
         sort: 'recent',
         page,
         pageSize: 20,
@@ -83,8 +87,8 @@ export default function MyRecordsPage() {
           </>
         }
       />
-      <div role="group" aria-label="Show records" className="mb-4 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        {FILTERS.map((f) => {
+      <div role="group" aria-label="Show records" className={cn('mb-4 grid grid-cols-2 gap-2.5', shownFilters.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+        {shownFilters.map((f) => {
           const active = filter === f.value;
           return (
             <button
@@ -153,6 +157,7 @@ export default function MyRecordsPage() {
                     <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
                       <TreeStatusBadge status={tree.status} />
                       <VerificationBadge status={tree.verification} />
+                      {tree.publication === 'unpublished' && <PublishStatusBadge status="unpublished" />}
                     </span>
                   </Link>
                 </li>
