@@ -15,7 +15,7 @@ import { AuthCard } from './AuthCard';
 import { PasswordInput } from './PasswordInput';
 
 export default function LoginPage() {
-  useTitle('Sign in');
+  useTitle('Login');
   const [params] = useSearchParams();
   const rawNext = params.get('next');
   const next = safeNext(rawNext);
@@ -51,7 +51,7 @@ export default function LoginPage() {
   return (
     <AuthCard
       title="Welcome back"
-      description="Sign in to continue to ArborGIS."
+      description="Log in to continue to ArborGIS."
       shake={shake}
       footer={
         <>
@@ -75,7 +75,7 @@ export default function LoginPage() {
           <PasswordInput id="password" autoComplete="current-password" invalid={!!formState.errors.password} {...register('password')} />
         </Field>
         <Button type="submit" variant="primary" block size="lg" loading={formState.isSubmitting} className="!mt-6">
-          Sign in
+          Login
         </Button>
         <p className="text-center text-[12.5px] text-ink-3">Forgot your password? Ask an administrator for a new one.</p>
       </form>

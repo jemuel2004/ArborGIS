@@ -27,7 +27,7 @@ export function ProfileSection({ user }: { user: SessionUser }) {
     resolver: zodResolver(profileSchema),
     defaultValues: { fullName: user.fullName, organization: user.organization ?? '', email: user.email, currentPassword: '' },
   });
-  // The email is the sign-in name: a new one needs the current password.
+  // The email is the login name: a new one needs the current password.
   const email = useWatch({ control, name: 'email' });
   const emailChanged = (email ?? '').trim().toLowerCase() !== user.email;
   const onSubmit = handleSubmit(async (values) => {
@@ -41,7 +41,7 @@ export function ProfileSection({ user }: { user: SessionUser }) {
       qc.setQueryData(meQueryKey, res.user);
       reset({ fullName: res.user.fullName, organization: res.user.organization ?? '', email: res.user.email, currentPassword: '' });
       flash();
-      if (emailChanged) toast.success(`From now on you sign in with ${res.user.email}.`);
+      if (emailChanged) toast.success(`From now on you log in with ${res.user.email}.`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setError('email', { message: err.message });
       else if (!applyFieldErrors(err, setError, ['fullName', 'organization', 'email', 'currentPassword'])) toast.error(errorMessage(err));
@@ -74,11 +74,11 @@ export function ProfileSection({ user }: { user: SessionUser }) {
             <Field label="Organization" htmlFor="p-org" optional error={e.organization?.message}>
               <Input id="p-org" autoComplete="organization" invalid={!!e.organization} {...register('organization')} />
             </Field>
-            <Field label="Email" htmlFor="p-email" hint="You sign in with this address." error={e.email?.message}>
+            <Field label="Email" htmlFor="p-email" hint="You log in with this address." error={e.email?.message}>
               <Input id="p-email" type="email" autoComplete="email" invalid={!!e.email} {...register('email')} />
             </Field>
             {emailChanged && (
-              <Field label="Current password" htmlFor="p-current" hint="Needed to change the email you sign in with." error={e.currentPassword?.message}>
+              <Field label="Current password" htmlFor="p-current" hint="Needed to change the email you log in with." error={e.currentPassword?.message}>
                 <PasswordInput id="p-current" autoComplete="current-password" invalid={!!e.currentPassword} {...register('currentPassword')} />
               </Field>
             )}
@@ -95,7 +95,7 @@ export function ProfileSection({ user }: { user: SessionUser }) {
   );
 }
 
-/** Password change and sign-out everywhere. */
+/** Password change and logging out everywhere. */
 export function SecuritySection() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -112,7 +112,7 @@ export function SecuritySection() {
       const res = await api.post<{ otherSessionsRevoked: number }>('/api/account/password', values);
       reset();
       flash();
-      if (res.otherSessionsRevoked) toast.info(`Signed out of ${fmt.plural(res.otherSessionsRevoked, 'other session')}.`);
+      if (res.otherSessionsRevoked) toast.info(`Logged out of ${fmt.plural(res.otherSessionsRevoked, 'other session')}.`);
     } catch (err) {
       if (!applyFieldErrors(err, setError, ['currentPassword', 'newPassword'])) toast.error(errorMessage(err));
     }
@@ -121,7 +121,7 @@ export function SecuritySection() {
     mutationFn: () => api.post('/api/auth/logout-all'),
     onSuccess: async () => {
       await setSession(null);
-      toast.info('Signed out on all devices.');
+      toast.info('Logged out on all devices.');
       void navigate('/login');
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -157,17 +157,17 @@ export function SecuritySection() {
       </form>
       <SettingsCard
         title="Sessions"
-        description="Used ArborGIS on a shared or lost device? Sign out everywhere."
+        description="Used ArborGIS on a shared or lost device? Log out everywhere."
         footer={
           <Button
             icon={<LogOut />}
             loading={logoutAll.isPending}
             onClick={async () => {
-              if (await confirm({ title: 'Sign out of all devices?', message: 'You will need to sign in again on every device, including this one.', confirmLabel: 'Sign out everywhere' }))
+              if (await confirm({ title: 'Log out of all devices?', message: 'You will need to log in again on every device, including this one.', confirmLabel: 'Log out everywhere' }))
                 logoutAll.mutate();
             }}
           >
-            Sign out of all devices
+            Log out of all devices
           </Button>
         }
       />

@@ -9,6 +9,7 @@ import type {
   IncidentStatus,
   IncidentType,
   IucnStatus,
+  KeyTrait,
   LayerCategory,
   LocationSource,
   PhenologyStage,
@@ -162,6 +163,27 @@ export interface KeyCandidate {
   score: number;
   matchedTraits: SpeciesTrait[];
   conflictTraits: SpeciesTrait[];
+  /** Answered characters ArborGIS has no information about for this species. */
+  unknownTraits: SpeciesTrait[];
+  /** What the species has instead, for each answered character it contradicts. */
+  conflictValues: Partial<Record<KeyTrait, string[]>>;
+}
+
+/** Answer of the identification key. */
+export interface KeyResult {
+  /** Species that fit every answer first, then possible matches (missing information), then near misses. */
+  candidates: KeyCandidate[];
+  totalSpecies: number;
+  answered: number;
+  /** Species known to fit every answer. */
+  matching: number;
+  /** Species that contradict no answer but lack information for some. */
+  possible: number;
+  /**
+   * For every character and option: how many species are known to have it among those that fit the other answers –
+   * how many would remain if that option were chosen. 0 means no remaining species has it.
+   */
+  optionCounts: Record<KeyTrait, Record<string, number>>;
 }
 
 export interface SpeciesOption {
@@ -418,6 +440,17 @@ export interface AdoptionDTO {
 }
 
 // ── Articles & layers ────────────────────────────────────────────────────────
+/** The picture at the top of an article and on its news card. */
+export interface ArticleCover {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+  alt: string | null;
+  credit: string | null;
+  sourceUrl: string | null;
+}
+
 export interface ArticleSummary extends Publishable {
   id: number;
   slug: string;
@@ -427,6 +460,7 @@ export interface ArticleSummary extends Publishable {
   updatedAt: string;
   author: UserRef | null;
   readingMinutes: number;
+  cover: ArticleCover | null;
 }
 
 export interface ArticleDetail extends ArticleSummary {

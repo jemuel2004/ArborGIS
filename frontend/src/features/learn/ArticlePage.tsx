@@ -8,6 +8,7 @@ import { ErrorState, LoadingPage } from '@/components/ui/States';
 import { PublishNotice } from '@/features/publishing/PublishControls';
 import { fmt } from '@/lib/format';
 import { api } from '@/services/api';
+import { ArticleFigure } from './ArticleCover';
 import { Markdown } from './Markdown';
 
 /** A published article or announcement. Editors previewing a draft see its status; editing happens in the Admin Panel. */
@@ -35,6 +36,7 @@ export default function ArticlePage() {
             </span>
           }
         />
+        {a.cover && <ArticleFigure cover={a.cover} />}
         <p className="mb-6 border-l-[3px] border-accent-line pl-4 text-[16px] leading-relaxed text-ink-2">{a.summary}</p>
         <Markdown source={a.body} />
       </article>

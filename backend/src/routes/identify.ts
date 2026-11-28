@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import sharp from 'sharp';
 import { z } from 'zod';
-import type { KeyTrait } from '../../../shared/constants.js';
+import { KEY_TRAIT_IDS, KEY_TRAITS, type KeyTrait } from '../../../shared/constants.js';
 import { identifyKeySchema } from '../../../shared/schemas.js';
-import type { KeyCandidate, PhotoIdSuggestion } from '../../../shared/types.js';
+import type { KeyCandidate, KeyResult, PhotoIdSuggestion } from '../../../shared/types.js';
 import { config } from '../config/env.js';
 import { query } from '../db/pool.js';
 import { HttpError, badRequest, parseJsonField, requireAuth } from '../utils/http.js';
@@ -14,9 +14,19 @@ import { speciesSummaries } from './species.js';
 
 export const identifyRouter = Router();
 
+/** Most species listed in one answer of the key (the counts always cover the whole catalog). */
+const MAX_CANDIDATES = 200;
+
 /**
- * Multi-access key: species that contradict none of the answers come first, ranked by how many answered
- * characters they match. With three or more answers, near misses (one contradiction) are also listed.
+ * Multi-access key. Within one character the chosen options are alternatives ("any of these"); across characters
+ * every answer counts. Each species is compared answer by answer:
+ *   – match: the species is known to have one of the chosen options;
+ *   – differs: it is known to have only other options;
+ *   – unknown: ArborGIS has no information on that character for it (never counted as a match).
+ * Species that match every answer come first, then possible matches (nothing differs, something unknown), and –
+ * from three answers on, when one answer may be mistaken – near misses with exactly one difference.
+ * `optionCounts` tells, for every option, how many species would remain if it were chosen, so the page can show the
+ * numbers and grey out options that no remaining species has.
  */
 identifyRouter.post('/key', async (req, res) => {
   const { answers } = identifyKeySchema.parse(req.body ?? {});
@@ -28,58 +38,76 @@ identifyRouter.post('/key', async (req, res) => {
 
   interface Scored {
     speciesId: number;
-    matched: number;
-    unknown: number;
-    conflicts: number;
     matchedTraits: KeyTrait[];
+    unknownTraits: KeyTrait[];
     conflictTraits: KeyTrait[];
+    conflictValues: Partial<Record<KeyTrait, string[]>>;
   }
+  const optionCounts = Object.fromEntries(
+    KEY_TRAIT_IDS.map((t) => [t, Object.fromEntries(Object.keys(KEY_TRAITS[t].options).map((v) => [v, 0]))]),
+  ) as KeyResult['optionCounts'];
   const scored: Scored[] = [];
   for (const [speciesId, traits] of index) {
-    let matched = 0;
-    let unknown = 0;
-    const matchedTraits: KeyTrait[] = [];
-    const conflictTraits: KeyTrait[] = [];
+    const s: Scored = { speciesId, matchedTraits: [], unknownTraits: [], conflictTraits: [], conflictValues: {} };
     for (const [trait, values] of answered) {
       const have = traits.get(trait);
-      if (!have || have.size === 0) unknown++;
-      else if (values.some((v) => have.has(v))) {
-        matched++;
-        matchedTraits.push(trait);
-      } else conflictTraits.push(trait);
+      if (!have || have.size === 0) s.unknownTraits.push(trait);
+      else if (values.some((v) => have.has(v))) s.matchedTraits.push(trait);
+      else {
+        s.conflictTraits.push(trait);
+        s.conflictValues[trait] = [...have];
+      }
     }
-    if (conflictTraits.length > allowedConflicts) continue;
-    scored.push({ speciesId, matched, unknown, conflicts: conflictTraits.length, matchedTraits, conflictTraits });
+    // Option counts: a species counts for an option of a character when it is known to fit every OTHER answer and
+    // known to have that option – so the number on an option is exactly how many matches choosing it leaves.
+    const misses = [...s.conflictTraits, ...s.unknownTraits];
+    if (misses.length <= 1) {
+      for (const trait of KEY_TRAIT_IDS) {
+        if (misses.length === 1 && misses[0] !== trait) continue;
+        const counts = optionCounts[trait];
+        for (const v of traits.get(trait) ?? []) if (v in counts) counts[v]!++;
+      }
+    }
+    if (s.conflictTraits.length <= allowedConflicts) scored.push(s);
   }
 
+  // Matches, then possible matches, then near misses; within each, the most matching answers first.
+  const group = (s: Scored) => (s.conflictTraits.length > 0 ? 2 : s.unknownTraits.length > 0 ? 1 : 0);
   const summaries = await speciesSummaries(scored.map((s) => s.speciesId));
   const candidates: KeyCandidate[] = scored
     .flatMap((s) => {
       const species = summaries.get(s.speciesId);
-      if (!species) return [];
-      return [
-        {
-          species,
-          matched: s.matched,
-          answered: answered.length,
-          unknown: s.unknown,
-          conflicts: s.conflicts,
-          score: answered.length ? s.matched / answered.length : 0,
-          matchedTraits: s.matchedTraits,
-          conflictTraits: s.conflictTraits,
-        },
-      ];
+      return species ? [{ s, species }] : [];
     })
     .sort(
       (a, b) =>
-        a.conflicts - b.conflicts ||
-        b.matched - a.matched ||
-        a.unknown - b.unknown ||
+        group(a.s) - group(b.s) ||
+        b.s.matchedTraits.length - a.s.matchedTraits.length ||
+        a.s.unknownTraits.length - b.s.unknownTraits.length ||
         a.species.commonName.localeCompare(b.species.commonName),
     )
-    .slice(0, 60);
+    .map(({ s, species }) => ({
+      species,
+      matched: s.matchedTraits.length,
+      answered: answered.length,
+      unknown: s.unknownTraits.length,
+      conflicts: s.conflictTraits.length,
+      score: answered.length ? s.matchedTraits.length / answered.length : 0,
+      matchedTraits: s.matchedTraits,
+      conflictTraits: s.conflictTraits,
+      unknownTraits: s.unknownTraits,
+      conflictValues: s.conflictValues,
+    }));
 
-  res.json({ candidates, totalSpecies: index.size, answered: answered.length });
+  const result: KeyResult = {
+    candidates: candidates.slice(0, MAX_CANDIDATES),
+    totalSpecies: index.size,
+    answered: answered.length,
+    matching: candidates.filter((c) => c.conflicts === 0 && c.unknown === 0).length,
+    possible: candidates.filter((c) => c.conflicts === 0 && c.unknown > 0).length,
+    optionCounts,
+  };
+  res.json(result);
 });
 
 const plantnetResponse = z.object({

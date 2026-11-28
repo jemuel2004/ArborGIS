@@ -23,11 +23,11 @@ export const authLimiter = rateLimit({
   windowMs: 15 * 60_000,
   limit: config.isTest ? 1_000 : 20,
   skipSuccessfulRequests: true,
-  message: limitMessage('Too many sign-in attempts. Please wait 15 minutes and try again.'),
+  message: limitMessage('Too many login attempts. Please wait 15 minutes and try again.'),
 });
 
 /**
- * Failed sign-ins per account, from whatever address they come – limits password guessing even when the attempts
+ * Failed logins per account, from whatever address they come – limits password guessing even when the attempts
  * are spread over many addresses (or arrive through a proxy).
  */
 export const accountLoginLimiter = rateLimit({
@@ -39,7 +39,7 @@ export const accountLoginLimiter = rateLimit({
     const email = (req.body as { email?: unknown } | undefined)?.email;
     return `account:${typeof email === 'string' ? email.trim().toLowerCase() : ''}`;
   },
-  message: limitMessage('Too many failed sign-ins for this account. Please wait 15 minutes and try again.'),
+  message: limitMessage('Too many failed logins for this account. Please wait 15 minutes and try again.'),
 });
 
 export const uploadLimiter = rateLimit({

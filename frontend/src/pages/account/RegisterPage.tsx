@@ -59,7 +59,7 @@ export default function RegisterPage() {
         <>
           Already have an account?{' '}
           <Link to="/login" className="font-semibold text-accent-ink hover:underline">
-            Sign in
+            Login
           </Link>
         </>
       }

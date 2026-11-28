@@ -72,7 +72,7 @@ authRouter.post('/login', authLimiter, accountLoginLimiter, async (req, res) => 
   await tx(async (client) => {
     await createSession(req, res, row.id, client);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [row.id], client);
-    await audit(client, req, { action: 'auth.login', entity: 'user', entityId: row.id, summary: 'Signed in', actorId: row.id });
+    await audit(client, req, { action: 'auth.login', entity: 'user', entityId: row.id, summary: 'Logged in', actorId: row.id });
   });
   res.json({ user: await loadSessionUser(row.id) });
 });
@@ -89,7 +89,7 @@ authRouter.post('/logout-all', requireAuth, async (req, res) => {
     action: 'auth.logout_all',
     entity: 'user',
     entityId: user.id,
-    summary: `Signed out of ${revoked} session(s)`,
+    summary: `Logged out of ${revoked} session(s)`,
     actorId: user.id,
   });
   await destroySession(req, res);
@@ -123,7 +123,7 @@ accountRouter.patch('/', async (req, res) => {
       action: 'account.update',
       entity: 'user',
       entityId: user.id,
-      summary: changingEmail ? `Updated profile and changed the sign-in email to ${input.email}` : 'Updated profile',
+      summary: changingEmail ? `Updated profile and changed the login email to ${input.email}` : 'Updated profile',
     });
   });
   res.json({ user: await loadSessionUser(user.id) });
@@ -193,7 +193,7 @@ accountRouter.post('/password', async (req, res) => {
       entityId: user.id,
       summary: user.mustChangePassword
         ? `Replaced the temporary password${user.needsConsent ? ' and accepted the privacy notice' : ''}`
-        : `Changed password and signed out ${n} other session(s)`,
+        : `Changed password and logged out ${n} other session(s)`,
     });
     return n;
   });

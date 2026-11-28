@@ -184,8 +184,8 @@ function ProfileCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
           <button
             type="button"
             onClick={out}
-            aria-label="Sign out"
-            title="Sign out"
+            aria-label="Logout"
+            title="Logout"
             className="grid size-9 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[#ff8f84]"
           >
             <LogOut className="size-[18px]" />
@@ -213,8 +213,8 @@ function ProfileCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
           <button
             type="button"
             onClick={out}
-            aria-label="Sign out"
-            title="Sign out"
+            aria-label="Logout"
+            title="Logout"
             className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[#ff8f84]"
           >
             <LogOut className="size-4" />

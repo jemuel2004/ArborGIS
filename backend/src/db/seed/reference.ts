@@ -128,7 +128,7 @@ export async function ensureAdmin(log: Log = console.info): Promise<number> {
   log(`  → administrator created: ${email}`);
   if (generated) {
     log(`    generated password: ${password}`);
-    log('    (shown only once – sign in and change it under My account → Security)');
+    log('    (shown only once – log in and change it under My account → Security)');
   }
   return row!.id;
 }
@@ -158,7 +158,7 @@ export async function resetAdminPassword(log: Log = console.info): Promise<void>
   });
   log(`  → new password set for ${admin.email}`);
   log(generated ? `    password: ${password}` : '    password: the SEED_ADMIN_PASSWORD value from backend/.env');
-  log('    (shown only once – the account was signed out everywhere; change the password after signing in)');
+  log('    (shown only once – the account was logged out everywhere; change the password after logging in)');
 }
 
 export async function seedReference(log: Log = console.info): Promise<void> {

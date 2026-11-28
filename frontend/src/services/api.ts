@@ -117,7 +117,7 @@ export const api = {
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, { body }),
   del: <T = void>(path: string, body?: unknown) => request<T>('DELETE', path, { body }),
-  upload: <T>(path: string, form: FormData) => request<T>('POST', path, { form }),
+  upload: <T>(path: string, form: FormData, method: 'POST' | 'PUT' = 'POST') => request<T>(method, path, { form }),
 };
 
 export function errorMessage(err: unknown, fallback = 'Something went wrong. Please try again.'): string {

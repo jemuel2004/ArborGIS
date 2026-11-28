@@ -12,6 +12,7 @@ import { useConfirm, useToast } from '@/components/ui/feedback-context';
 import { SearchInput, Select } from '@/components/ui/Form';
 import { Page, PageHeader } from '@/components/ui/Layout';
 import { EmptyState, ErrorState, LoadingRows } from '@/components/ui/States';
+import { ArticleThumb } from '@/features/learn/ArticleCover';
 import { PublishButtons } from '@/features/publishing/PublishControls';
 import { StatusTabs } from '@/features/publishing/StatusTabs';
 import { useStatusParam } from '@/features/publishing/usePublish';
@@ -115,16 +116,21 @@ export default function ArticlesAdminPage() {
                 key: 'title',
                 header: 'Title',
                 cell: (a) => (
-                  <span className="block min-w-0">
-                    <Link to={`/admin/articles/${a.slug}/edit`} className="block truncate font-medium text-ink hover:text-accent-ink">
-                      {a.title}
-                    </Link>
-                    <span className="block truncate text-[12.5px] text-ink-3">{a.summary}</span>
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="hidden h-10 w-16 shrink-0 overflow-hidden rounded-md border border-line bg-subtle sm:block" title={a.cover ? undefined : 'No cover picture'}>
+                      <ArticleThumb article={a} sizes="64px" compact />
+                    </span>
+                    <span className="block min-w-0">
+                      <Link to={`/admin/articles/${a.slug}/edit`} className="block truncate font-medium text-ink hover:text-accent-ink">
+                        {a.title}
+                      </Link>
+                      <span className="block truncate text-[12.5px] text-ink-3">{a.summary}</span>
+                    </span>
                   </span>
                 ),
               },
               { key: 'category', header: 'Category', cell: (a) => <span className="text-ink-2">{ARTICLE_CATEGORY_LABELS[a.category]}</span> },
-              { key: 'author', header: 'Author', mobile: false, cell: (a) => <span className="text-ink-2">{a.author?.fullName ?? '–'}</span> },
+              { key: 'author', header: 'Author', mobile: false, wideOnly: true, cell: (a) => <span className="text-ink-2">{a.author?.fullName ?? '–'}</span> },
               { key: 'updated', header: 'Updated', cell: (a) => <span className="text-ink-2">{fmt.date(a.updatedAt)}</span> },
               { key: 'status', header: 'Status', cell: (a) => <PublishStatusBadge status={a.status} /> },
             ]}
@@ -135,9 +141,17 @@ export default function ArticlesAdminPage() {
                     Edit
                   </LinkButton>
                 )}
-                <LinkButton to={`/news/${a.slug}`} size="sm" variant="ghost" icon={<ExternalLink />} target="_blank" rel="noopener">
-                  {a.status === 'published' ? 'View' : 'Preview'}
-                </LinkButton>
+                <LinkButton
+                  to={`/news/${a.slug}`}
+                  size="sm"
+                  variant="ghost"
+                  icon={<ExternalLink />}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={`${a.status === 'published' ? 'View' : 'Preview'} on the public site`}
+                  title={a.status === 'published' ? 'View on the public site' : 'Preview'}
+                  className="w-8 px-0 [&_svg]:size-4"
+                />
                 <PublishButtons type="articles" id={a.id} title={a.title} status={a.status} />
                 {(a.status !== 'published' || canPublish) && (
                   <IconButton label={`Delete ${a.title}`} icon={<Trash2 />} size="sm" onClick={() => void askRemove(a)} />

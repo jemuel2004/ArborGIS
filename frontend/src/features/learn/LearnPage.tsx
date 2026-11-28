@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { BookOpen, Clock } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import { BookOpen } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { ARTICLE_CATEGORIES, ARTICLE_CATEGORY_LABELS, type ArticleCategory } from '@shared/constants';
 import type { ArticleSummary } from '@shared/types';
-import { Badge } from '@/components/ui/Badge';
 import { SearchInput } from '@/components/ui/Form';
 import { Page, PageHeader, Tabs } from '@/components/ui/Layout';
 import { Reveal } from '@/components/ui/Reveal';
 import { Skeleton } from '@/components/ui/Spinner';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { useDebounced } from '@/hooks';
-import { fmt } from '@/lib/format';
 import { api } from '@/services/api';
+import { ArticleCard, FeaturedArticle } from './ArticleCover';
 
 const isCategory = (v: string | null): v is ArticleCategory => ARTICLE_CATEGORIES.includes(v as ArticleCategory);
 
@@ -29,6 +28,9 @@ export default function LearnPage() {
     queryFn: () => api.get<{ items: ArticleSummary[] }>('/api/articles', query),
     placeholderData: keepPreviousData,
   });
+  const items = data?.items ?? [];
+  const featured = category === 'all' && !debounced && items.length > 1 ? items[0] : undefined;
+  const rest = featured ? items.slice(1) : items;
   return (
     <Page wide>
       <PageHeader title="News & guides" description="Announcements, field guides, laws that protect trees, species spotlights and conservation know-how." />
@@ -53,25 +55,23 @@ export default function LearnPage() {
       ) : !data?.items.length ? (
         <EmptyState icon={<BookOpen />} title="Nothing published here yet" description="Try another category or search." />
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {data.items.map((a, i) => (
-            <Reveal as="li" key={a.id} delay={(i % 3) * 80} className="h-full">
-              <Link
-                to={`/news/${a.slug}`}
-                className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-line-strong hover:shadow-md"
-              >
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  <Badge tone={a.category === 'announcement' ? 'info' : 'accent'}>{ARTICLE_CATEGORY_LABELS[a.category]}</Badge>
-                </div>
-                <h2 className="text-[16px] font-semibold leading-snug text-ink">{a.title}</h2>
-                <p className="mt-1.5 line-clamp-3 text-[14px] text-ink-2">{a.summary}</p>
-                <p className="mt-auto flex items-center gap-1.5 pt-4 text-[12.5px] text-ink-3">
-                  <Clock className="size-3.5" aria-hidden /> {a.readingMinutes} min read · {fmt.date(a.publishedAt ?? a.updatedAt)}
-                </p>
-              </Link>
+        <>
+          {/* Browsing everything: the newest story leads, large. */}
+          {featured && (
+            <Reveal className="mb-4">
+              <FeaturedArticle article={featured} />
             </Reveal>
-          ))}
-        </ul>
+          )}
+          {rest.length > 0 && (
+            <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {rest.map((a, i) => (
+                <Reveal as="li" key={a.id} delay={(i % 3) * 80} className="h-full">
+                  <ArticleCard article={a} heading="h2" />
+                </Reveal>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </Page>
   );

@@ -179,7 +179,7 @@ export const KEY_TRAITS = {
       red: 'Red',
       pink: 'Pink',
       purple: 'Purple / lilac',
-      none: 'No flowers (cone-bearing)',
+      none: 'No visible flowers (cones, figs)',
     },
   },
   fruit_type: {
@@ -207,6 +207,7 @@ export const KEY_TRAITS = {
       aerial_roots: 'Hanging aerial roots',
       straight: 'Tall straight bole',
       tiered: 'Tiered, horizontal branches',
+      plain: 'No special features',
     },
   },
   habitat: {

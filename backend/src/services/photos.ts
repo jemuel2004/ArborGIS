@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Request, RequestHandler } from 'express';
 import multer from 'multer';
 import sharp, { type OutputInfo } from 'sharp';
 import { z } from 'zod';
@@ -35,6 +36,33 @@ export const singleImageUpload = multer({
     cb(null, true);
   },
 }).single('image');
+
+/**
+ * A form with one optional picture (field "cover") and its JSON fields in "data" – articles. JSON requests without a
+ * picture pass straight through.
+ */
+export const coverUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: config.maxUploadBytes, files: 1, fields: 2, fieldSize: 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!ACCEPTED_TYPES.test(file.mimetype)) {
+      cb(badRequest('Choose a JPEG, PNG or WebP picture for the cover.'));
+      return;
+    }
+    cb(null, true);
+  },
+}).single('cover');
+
+/** The JSON fields of a request: the "data" field of a multipart form, or the JSON body itself. */
+export function formOrJson(req: Request): unknown {
+  return req.is('multipart/form-data') ? parseJsonField((req.body as { data?: unknown } | undefined)?.data) : req.body;
+}
+
+/** Runs a rate limiter only for requests that carry files. */
+export const forUploads =
+  (limiter: RequestHandler): RequestHandler =>
+  (req, res, next) =>
+    req.is('multipart/form-data') ? limiter(req, res, next) : next();
 
 /** A square region of an image, in pixels of the upright (EXIF-oriented) image – what the browser displayed. */
 export const squareCropSchema = z.object({

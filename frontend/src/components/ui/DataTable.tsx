@@ -9,6 +9,8 @@ export interface Column<T> {
   className?: string;
   /** Shown in the compact phone layout (default true). The first column is always shown. */
   mobile?: boolean;
+  /** In the table, only on very wide screens (2xl), to leave room for the first column and the actions. */
+  wideOnly?: boolean;
 }
 
 /** Row animation: ease in (staggered on first load), slide out while being removed, flash when just created. */
@@ -52,7 +54,11 @@ export function DataTable<T>({
         <thead className="border-b border-line bg-subtle/60 text-left text-[12.5px] text-ink-3">
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cn('px-3 py-2.5 font-medium first:pl-5', c.align === 'right' && 'text-right')}>
+              <th
+                key={c.key}
+                scope="col"
+                className={cn('px-3 py-2.5 font-medium first:pl-5', c.align === 'right' && 'text-right', c.wideOnly && 'hidden 2xl:table-cell')}
+              >
                 {c.header}
               </th>
             ))}
@@ -77,6 +83,7 @@ export function DataTable<T>({
                       'px-3 py-3 align-middle first:pl-5',
                       i === 0 ? 'w-full max-w-0' : 'whitespace-nowrap',
                       c.align === 'right' && 'tabular text-right',
+                      c.wideOnly && 'hidden 2xl:table-cell',
                       c.className,
                     )}
                   >
@@ -85,7 +92,8 @@ export function DataTable<T>({
                 ))}
                 {actions && (
                   <td className="px-5 py-3 align-middle">
-                    <div className="flex flex-wrap justify-end gap-1.5">{actions(row)}</div>
+                    {/* One row of buttons on wide screens (otherwise the first column squeezes them into a stack). */}
+                    <div className="flex flex-wrap justify-end gap-1.5 xl:min-w-max xl:flex-nowrap">{actions(row)}</div>
                   </td>
                 )}
               </tr>

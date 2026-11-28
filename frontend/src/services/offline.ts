@@ -64,7 +64,7 @@ export async function syncQueue(): Promise<{ synced: number; failed: number }> {
         synced++;
       } catch (err) {
         if (err instanceof ApiError && (err.isNetwork || err.status >= 500 || err.status === 429)) break;
-        const message = err instanceof ApiError && err.status === 401 ? 'Sign in to upload this record.' : (err as Error).message;
+        const message = err instanceof ApiError && err.status === 401 ? 'Log in to upload this record.' : (err as Error).message;
         await set(item.id, { ...item, attempts: item.attempts + 1, status: err instanceof ApiError && err.status === 401 ? 'pending' : 'failed', lastError: message }, store);
         if (err instanceof ApiError && err.status === 401) break;
         failed++;

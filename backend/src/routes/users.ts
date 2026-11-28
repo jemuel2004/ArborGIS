@@ -178,8 +178,8 @@ usersRouter.patch('/:id', async (req, res) => {
     if (changingEmail) {
       await notify(client, [id], {
         kind: 'user.email',
-        title: 'Your sign-in email was changed',
-        body: `An administrator changed the email you sign in with to ${input.email}.`,
+        title: 'Your login email was changed',
+        body: `An administrator changed the email you log in with to ${input.email}.`,
         link: '/account',
       });
     }
@@ -203,7 +203,7 @@ usersRouter.post('/:id/password', async (req, res) => {
       action: 'user.password_set',
       entity: 'user',
       entityId: id,
-      summary: `Set a new password for ${target.fullName}${input.mustChange ? ' (to be replaced at the next sign-in)' : ''}`,
+      summary: `Set a new password for ${target.fullName}${input.mustChange ? ' (to be replaced at the next login)' : ''}`,
     });
   });
   res.json({ user: await loadUser(id) });
@@ -231,7 +231,7 @@ usersRouter.post('/:id/reset-password', async (req, res) => {
 usersRouter.post('/:id/sign-out', async (req, res) => {
   const actor = currentUser(req);
   const id = idParam.parse(req.params.id);
-  if (id === actor.id) throw conflict('Use My account → Security to sign out your other devices.');
+  if (id === actor.id) throw conflict('Use My account → Security to log out your other devices.');
   const target = await maybeOne<{ fullName: string }>(`SELECT u.full_name AS "fullName" FROM users u WHERE u.id = $1 AND ${NOT_DELETED}`, [id]);
   if (!target) throw notFound('User');
   const revoked = await tx(async (client) => {

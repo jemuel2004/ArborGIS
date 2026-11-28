@@ -247,7 +247,7 @@ function PrivacyTab() {
       <SettingsCard
         danger
         title="Delete account"
-        description="Your personal details are erased and you are signed out. Your scientific records stay, without your name."
+        description="Your personal details are erased and you are logged out. Your scientific records stay, without your name."
         footer={
           <Button variant="danger" icon={<Trash2 />} disabled={!password} loading={remove.isPending} onClick={() => remove.mutate()}>
             Delete my account

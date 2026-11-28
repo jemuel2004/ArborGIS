@@ -13,7 +13,7 @@ import sharp from 'sharp';
 import { createApp } from '../src/app.js';
 import { config, parseDatabaseUrl, parseOrigins } from '../src/config/env.js';
 import { ALL_PERMISSIONS, STAFF_ROLES, can, roleChange, type Permission } from '../../shared/permissions.js';
-import type { AdminUser } from '../../shared/types.js';
+import type { AdminUser, KeyResult } from '../../shared/types.js';
 import { maybeOne, pool, query } from '../src/db/pool.js';
 import { hashPassword } from '../src/utils/security.js';
 
@@ -49,7 +49,7 @@ class Client {
   patch = (p: string, b: unknown) => this.request('PATCH', p, b);
   put = (p: string, b: unknown) => this.request('PUT', p, b);
   del = (p: string, b?: unknown) => this.request('DELETE', p, b);
-  form = (p: string, f: FormData) => this.request('POST', p, undefined, f);
+  form = (p: string, f: FormData, method: 'POST' | 'PUT' = 'POST') => this.request(method, p, undefined, f);
 }
 
 let userSeq = 0;
@@ -198,6 +198,58 @@ describe('species & identification', () => {
     assert.equal(res.status, 200);
     assert.equal(res.data.candidates[0].species.commonName, 'Narra');
     assert.equal(res.data.candidates[0].matched, 4);
+  });
+
+  test('identification key: known matches, possible matches and near misses stay apart, and every choice shows what it leaves', async () => {
+    // A published species ArborGIS has no identification features for yet.
+    const created = await admin.client.post('/api/species', {
+      scientificName: 'Testus incognitus',
+      commonName: 'Undescribed test tree',
+      familyName: 'Testaceae',
+      origin: 'native',
+      traits: {},
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const blankId = created.data.species.id as number;
+    await setStatus('species', blankId);
+    const key = async (answers: Record<string, string[]>) => {
+      const res = await anon.post('/api/identify/key', { answers });
+      assert.equal(res.status, 200, JSON.stringify(res.data));
+      return res.data as KeyResult;
+    };
+
+    const first = await key({ exudate: ['red_sap'] });
+    const names = first.candidates.map((c) => c.species.commonName);
+    const narra = first.candidates.find((c) => c.species.commonName === 'Narra')!;
+    const blank = first.candidates.find((c) => c.species.id === blankId)!;
+    assert.deepEqual([narra.matched, narra.unknown, narra.conflicts], [1, 0, 0]);
+    assert.deepEqual(blank.unknownTraits, ['exudate'], 'missing information is unknown – never a match');
+    assert.equal(blank.matched, 0);
+    assert.ok(names.indexOf('Narra') < names.indexOf('Undescribed test tree'), 'known matches come before possible ones');
+    assert.equal(first.matching, first.candidates.filter((c) => c.conflicts === 0 && c.unknown === 0).length);
+    assert.ok(first.possible >= 1);
+    assert.equal(first.optionCounts.exudate.red_sap, first.matching, 'the chosen option counts exactly the matches');
+    assert.ok(first.optionCounts.exudate.white_latex! > 0, 'other options of an answered character still count');
+
+    // Each number is exactly how many matches choosing that option leaves; 0 means none.
+    for (const [value, n] of Object.entries(first.optionCounts.leaf_type)) {
+      const next = await key({ exudate: ['red_sap'], leaf_type: [value] });
+      assert.equal(next.matching, n, `leaf type "${value}" said ${n}`);
+    }
+
+    // From three answers, one difference is allowed: such species are near misses, with what they have instead.
+    const near = await key({ leaf_type: ['pinnate'], exudate: ['red_sap'], flower_color: ['white'] });
+    const narraNear = near.candidates.find((c) => c.species.commonName === 'Narra')!;
+    assert.deepEqual(narraNear.conflictTraits, ['flower_color']);
+    assert.deepEqual(narraNear.conflictValues.flower_color, ['yellow']);
+    assert.ok(near.candidates.every((c, i, all) => i === 0 || !(all[i - 1]!.conflicts > 0 && c.conflicts === 0)), 'near misses come last');
+    assert.equal((await key({ leaf_type: ['pinnate'], flower_color: ['white'] })).candidates.some((c) => c.species.commonName === 'Narra'), false);
+
+    // Unpublished species are not counted.
+    await setStatus('species', blankId, 'unpublished');
+    const after = await key({ exudate: ['red_sap'] });
+    assert.ok(!after.candidates.some((c) => c.species.id === blankId));
+    assert.equal(after.totalSpecies, first.totalSpecies - 1);
   });
 
   test('photo identification maps Pl@ntNet results onto the catalog (upstream stubbed)', async () => {
@@ -603,6 +655,77 @@ describe('sites, incidents, events & content', () => {
     await setStatus('articles', id, 'unpublished');
     assert.equal((await anon.get(`/api/articles/${slug}`)).status, 404);
     assert.equal((await expert.client.del(`/api/articles/${id}`)).status, 204, 'unpublished articles can be removed by editors');
+  });
+
+  test('articles carry a cover picture with its credit; replacing or removing it deletes the old files', async () => {
+    const coverForm = (data: Record<string, unknown>, image?: Blob) => {
+      const f = new FormData();
+      f.append('data', JSON.stringify(data));
+      if (image) f.append('cover', image, 'cover.jpg');
+      return f;
+    };
+    const article = {
+      title: `Cover story ${RUN}`,
+      summary: 'A test article with a cover picture.',
+      body: 'This is the body of the article with a cover picture and enough words.',
+      category: 'news',
+      coverAlt: 'A plain green test picture',
+      coverCredit: 'Photo: Test Photographer, CC BY-SA 4.0',
+      coverSourceUrl: 'https://commons.wikimedia.org/wiki/File:Example.jpg',
+    };
+    const created = await expert.client.form('/api/articles', coverForm(article, await testImage()));
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const { id, slug } = created.data as { id: number; slug: string };
+    const read = async () => (await expert.client.get(`/api/articles/${slug}`)).data.article.cover as Record<string, any> | null;
+    const first = (await read())!;
+    assert.match(first.url, /^\/uploads\/[0-9a-f-]{36}\.webp$/);
+    assert.match(first.thumbUrl, /^\/uploads\/[0-9a-f-]{36}-thumb\.webp$/);
+    assert.deepEqual(
+      [first.width, first.height, first.alt, first.credit, first.sourceUrl],
+      [640, 480, article.coverAlt, article.coverCredit, article.coverSourceUrl],
+    );
+    assert.equal((await fetch(`${base}${first.url}`)).status, 200);
+    const listed = ((await expert.client.get('/api/articles?status=draft')).data.items as { id: number; cover: { thumbUrl: string } }[]).find((a) => a.id === id);
+    assert.equal(listed?.cover.thumbUrl, first.thumbUrl, 'the news cards get the small copy');
+
+    // Saving without a new picture keeps it and updates what is said about it.
+    const kept = await expert.client.put(`/api/articles/${id}`, { ...article, coverCredit: 'Photo: Someone Else, CC0' });
+    assert.equal(kept.status, 200, JSON.stringify(kept.data));
+    assert.equal((await read())!.url, first.url);
+    assert.equal((await read())!.credit, 'Photo: Someone Else, CC0');
+
+    // A new picture replaces the old one, whose files are deleted.
+    const replaced = await expert.client.form(`/api/articles/${id}`, coverForm(article, await testImage()), 'PUT');
+    assert.equal(replaced.status, 200, JSON.stringify(replaced.data));
+    const second = (await read())!;
+    assert.notEqual(second.url, first.url);
+    assert.equal((await fetch(`${base}${first.url}`)).status, 404, 'the replaced picture is deleted');
+    assert.equal((await fetch(`${base}${first.thumbUrl}`)).status, 404, 'with its small copy');
+
+    // Only real pictures, only web links, only editors.
+    const fake = await expert.client.form(`/api/articles/${id}`, coverForm(article, new Blob(['not an image'], { type: 'image/png' })), 'PUT');
+    assert.equal(fake.status, 400);
+    assert.equal((await read())!.url, second.url, 'a failed upload leaves the article as it was');
+    const badLink = await expert.client.put(`/api/articles/${id}`, { ...article, coverSourceUrl: 'javascript:alert(1)' });
+    assert.equal(badLink.status, 400);
+    assert.ok(badLink.data.error.fields.coverSourceUrl, 'the source link is checked');
+    assert.equal((await contributor.client.form('/api/articles', coverForm(article, await testImage()))).status, 403);
+    assert.equal((await anon.form('/api/articles', coverForm(article, await testImage()))).status, 401);
+
+    // Removing the picture removes what was said about it, too.
+    const removed = await expert.client.put(`/api/articles/${id}`, { ...article, removeCover: true });
+    assert.equal(removed.status, 200, JSON.stringify(removed.data));
+    assert.equal(await read(), null);
+    assert.equal((await fetch(`${base}${second.url}`)).status, 404);
+    const details = await maybeOne('SELECT cover_alt, cover_credit, cover_source_url FROM articles WHERE id = $1', [id]);
+    assert.deepEqual(details, { cover_alt: null, cover_credit: null, cover_source_url: null });
+
+    // Deleting an article deletes its picture.
+    assert.equal((await expert.client.form(`/api/articles/${id}`, coverForm(article, await testImage()), 'PUT')).status, 200);
+    const third = (await read())!;
+    assert.equal((await expert.client.del(`/api/articles/${id}`)).status, 204);
+    assert.equal((await fetch(`${base}${third.url}`)).status, 404, 'a deleted article leaves no files behind');
+    assert.equal((await fetch(`${base}${third.thumbUrl}`)).status, 404);
   });
 
   test('GeoJSON layer import and choropleth', async () => {

@@ -4,12 +4,12 @@
  *  - Every public page as a visitor, at desktop, tablet and phone sizes in light and dark themes. Fails on console
  *    errors (including CSP and CORS violations), failed requests to the web app or the API, horizontal overflow,
  *    and any link into the Admin Panel.
- *  - Access: a visitor opening /admin is asked to sign in; a contributor (registered by the test, deleted at the
+ *  - Access: a visitor opening /admin is asked to log in; a contributor (registered by the test, deleted at the
  *    end) stays on the portal and is refused by /admin and the admin API; an administrator lands on the dashboard.
  *  - Every Admin Panel module and account page, as the administrator.
  *  - Publishing: a new species is a draft that visitors cannot see; after Publish it is public, edits show up
  *    publicly, and after Unpublish it is gone again.
- *  - Sign out from the Admin Panel returns to the public home page.
+ *  - Logging out of the Admin Panel returns to the public home page.
  *
  * Uses the locally installed Microsoft Edge (or Chrome) through playwright-core – no browser download needed.
  *
@@ -143,7 +143,7 @@ async function login(page: Page, email: string, password: string, next?: string)
   await page.goto(`${BASE}/login${next ? `?next=${encodeURIComponent(next)}` : ''}`, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Login' }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15_000 });
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
 }
@@ -314,8 +314,8 @@ async function accessChecks(browser: Browser) {
   watch(vpage, label);
   await vpage.goto(`${BASE}/admin/species`, { waitUntil: 'domcontentloaded' });
   await vpage.waitForURL((u) => u.pathname === '/login', { timeout: 10_000 }).catch(() => undefined);
-  check(pathOf(vpage) === '/login', `visitor at /admin/species was not sent to sign in (${vpage.url()})`);
-  check(new URL(vpage.url()).searchParams.get('next') === '/admin/species', 'sign-in page does not return to the requested admin page');
+  check(pathOf(vpage) === '/login', `visitor at /admin/species was not sent to log in (${vpage.url()})`);
+  check(new URL(vpage.url()).searchParams.get('next') === '/admin/species', 'login page does not return to the requested admin page');
   for (const p of ['/api/stats/admin', '/api/stats/overview', '/api/species?status=draft', '/api/trees?scope=manage', '/api/users']) {
     const { status } = await visitorGet(p);
     check(status === 401 || status === 403, `visitor got ${status} from ${p}`);
@@ -356,7 +356,7 @@ async function accessChecks(browser: Browser) {
   }
 }
 
-/** Draft → Publish → visible to visitors → edit shows publicly → Unpublish → hidden. Then sign out. */
+/** Draft → Publish → visible to visitors → edit shows publicly → Unpublish → hidden. Then log out. */
 async function publishingChecks(browser: Browser) {
   let current = 'publishing';
   const label = () => ({ page: current, viewport: 'desktop', theme: 'light' });
@@ -505,18 +505,18 @@ async function publishingChecks(browser: Browser) {
   await page.screenshot({ path: path.join(OUT, 'desktop-light-settings-logo.png') });
   check((await call(page, 'DELETE', '/api/branding/logo')).status === 200, 'could not restore the default logo');
 
-  current = 'sign-out';
+  current = 'logout';
   await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
-  await page.locator('aside').getByRole('button', { name: 'Sign out' }).click();
+  await page.locator('aside').getByRole('button', { name: 'Logout' }).click();
   await page.waitForURL((u) => u.pathname === '/', { timeout: 10_000 }).catch(() => undefined);
-  check(pathOf(page) === '/', `sign out went to ${pathOf(page)} instead of the public home page`);
+  check(pathOf(page) === '/', `logout went to ${pathOf(page)} instead of the public home page`);
   const signInShown = await page
-    .getByRole('link', { name: 'Sign in' })
+    .getByRole('link', { name: 'Login' })
     .first()
     .waitFor({ timeout: 8000 })
     .then(() => true)
     .catch(() => false);
-  check(signInShown, 'the header does not offer "Sign in" after signing out');
+  check(signInShown, 'the header does not offer "Login" after logging out');
   const me = await call<{ user: unknown }>(page, 'GET', '/api/auth/me');
   check(me.body?.user === null, 'the session is still active after signing out');
   await ctx.close();

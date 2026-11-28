@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { Check, CircleHelp, RotateCcw, ScanSearch, TriangleAlert, X } from 'lucide-react';
+import { ArrowDown, Check, CircleHelp, Info, RotateCcw, ScanSearch, TriangleAlert, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { KEY_TRAIT_IDS, KEY_TRAITS, type KeyTrait } from '@shared/constants';
-import type { KeyCandidate, PhotoIdSuggestion } from '@shared/types';
+import type { KeyCandidate, KeyResult, PhotoIdSuggestion } from '@shared/types';
 import { SpeciesThumb } from '@/components/domain/SpeciesCard';
 import { PhotoPicker, type PickedPhoto } from '@/components/domain/PhotoPicker';
 import { Badge } from '@/components/ui/Badge';
@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from '@/components/ui/States';
 import { api } from '@/services/api';
 import { useAuth } from '@/hooks/auth';
 import { useDebounced } from '@/hooks';
+import { fmt } from '@/lib/format';
 import { photoFormData } from '@/lib/images';
 import { usePublicConfig } from '@/services/queries';
 
@@ -48,23 +49,34 @@ export default function IdentifyPage() {
   );
 }
 
+/** "Opposite (in pairs)" → "Opposite": the short form of an option, for badges. */
+const shortOption = (trait: KeyTrait, value: string) =>
+  ((KEY_TRAITS[trait].options as Record<string, string>)[value] ?? value).split(/ – | \(/)[0]!;
+
 function KeyTool() {
   const { user } = useAuth();
   const [answers, setAnswers] = useState<Answers>({});
   const debounced = useDebounced(answers, 200);
+  const results = useRef<HTMLElement>(null);
   const answeredCount = Object.values(answers).filter((v) => v && v.length).length;
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['identify-key', debounced],
-    queryFn: () => api.post<{ candidates: KeyCandidate[]; totalSpecies: number; answered: number }>('/api/identify/key', { answers: debounced }),
+    queryFn: () => api.post<KeyResult>('/api/identify/key', { answers: debounced }),
     placeholderData: keepPreviousData,
   });
-  const exact = data?.candidates.filter((c) => c.conflicts === 0) ?? [];
-  const near = data?.candidates.filter((c) => c.conflicts > 0) ?? [];
+  const candidates = data?.candidates ?? [];
+  const matches = candidates.filter((c) => c.conflicts === 0 && c.unknown === 0);
+  const possible = candidates.filter((c) => c.conflicts === 0 && c.unknown > 0);
+  const near = candidates.filter((c) => c.conflicts > 0);
+  // Counts belong to the answers the server last saw; while it catches up they are shown dimmed.
+  const settled = !isFetching && debounced === answers;
+  const showResults = () =>
+    results.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-9rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <p className="text-[13.5px] text-ink-2">
             {answeredCount === 0 ? 'Start with the features you can see clearly.' : `${answeredCount} feature${answeredCount === 1 ? '' : 's'} answered`}
           </p>
@@ -74,55 +86,129 @@ function KeyTool() {
             </Button>
           )}
         </div>
-        {KEY_TRAIT_IDS.map((trait) => (
-          <Card key={trait} className="animate-fade-in">
-            <h2 className="text-[14.5px] font-semibold text-ink">{KEY_TRAITS[trait].question}</h2>
-            <p className="mb-3 text-[12.5px] text-ink-3">{KEY_TRAITS[trait].label} · choose any that apply</p>
-            <ChipGroup
-              label={KEY_TRAITS[trait].question}
-              size="sm"
-              options={Object.entries(KEY_TRAITS[trait].options as Record<string, string>).map(([value, label]) => ({ value, label }))}
-              value={answers[trait] ?? []}
-              onChange={(v) => setAnswers((a) => ({ ...a, [trait]: v }))}
-            />
-          </Card>
-        ))}
+        <p className="flex gap-2 rounded-lg bg-subtle px-3 py-2 text-[12.5px] leading-snug text-ink-2">
+          <Info className="mt-px size-4 shrink-0 text-ink-3" aria-hidden />
+          <span>
+            The number on each choice is how many matching species it leaves. Greyed-out choices fit none of them – if your tree has one, check
+            your other answers.
+          </span>
+        </p>
+        {KEY_TRAIT_IDS.map((trait) => {
+          const counts = data?.optionCounts[trait];
+          const chosen = answers[trait] ?? [];
+          return (
+            <Card key={trait} className="animate-fade-in">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[14.5px] font-semibold text-ink">{KEY_TRAITS[trait].question}</h2>
+                  <p className="text-[12.5px] text-ink-3">{KEY_TRAITS[trait].label} · choose any that apply</p>
+                </div>
+                {chosen.length > 0 && (
+                  <Button size="sm" variant="ghost" onClick={() => setAnswers((a) => ({ ...a, [trait]: [] }))}>
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className={cn('transition-opacity', !settled && 'opacity-70')}>
+                <ChipGroup
+                  label={KEY_TRAITS[trait].question}
+                  size="sm"
+                  options={Object.entries(KEY_TRAITS[trait].options as Record<string, string>).map(([value, label]) => {
+                    const n = counts?.[value];
+                    return {
+                      value,
+                      label,
+                      count: n,
+                      countLabel: n === undefined ? undefined : fmt.plural(n, 'species', 'species'),
+                      disabled: settled && n === 0,
+                      title: settled && n === 0 ? 'None of the remaining species has this' : undefined,
+                    };
+                  })}
+                  value={chosen}
+                  onChange={(v) => setAnswers((a) => ({ ...a, [trait]: v }))}
+                />
+              </div>
+            </Card>
+          );
+        })}
       </div>
 
-      <section aria-label="Matching species" aria-live="polite" className={cn('min-w-0 space-y-3', isFetching && 'opacity-70 transition-opacity')}>
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-[15px] font-semibold text-ink">
-            {answeredCount === 0 ? 'All species' : `${exact.length} matching species`}
-          </h2>
+      <section
+        ref={results}
+        aria-label="Matching species"
+        aria-live="polite"
+        className={cn('min-w-0 scroll-mt-4 space-y-3', isFetching && 'opacity-70 transition-opacity')}
+      >
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-[15px] font-semibold text-ink">{answeredCount === 0 ? 'All species' : `${data?.matching ?? 0} matching species`}</h2>
           {data && <span className="text-[12.5px] text-ink-3">of {data.totalSpecies} in the catalog</span>}
         </div>
+        {answeredCount > 0 && data && (
+          <p className="-mt-1 text-[12.5px] text-ink-3">Known to have every feature you chose.</p>
+        )}
         {error ? (
           <ErrorState error={error} onRetry={() => void refetch()} />
         ) : isLoading ? (
           Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-24" />)
-        ) : exact.length === 0 && near.length === 0 ? (
+        ) : candidates.length === 0 ? (
           <EmptyState
             icon={<CircleHelp />}
-            title="No species match all your answers"
+            title="No species match your answers"
             description="Double-check the features you are unsure of, or record the tree as unidentified with clear photos – an expert will help."
             action={user ? <LinkButton to="/contribute">Record as unidentified</LinkButton> : undefined}
           />
         ) : (
           <>
-            {exact.map((c) => (
+            {matches.length === 0 && answeredCount > 0 && (
+              <p className="rounded-lg border border-dashed border-line-strong px-4 py-3 text-[13.5px] text-ink-2">
+                No species is known to have all of these features.
+                {possible.length + near.length > 0 ? ' The species below come closest.' : ''}
+              </p>
+            )}
+            {matches.map((c) => (
               <CandidateCard key={c.species.id} c={c} />
             ))}
+            {possible.length > 0 && (
+              <ResultGroup
+                title={`Possible matches · ${possible.length}`}
+                description="Nothing contradicts your answers, but ArborGIS has no information yet on the features marked ?."
+              >
+                {possible.map((c) => (
+                  <CandidateCard key={c.species.id} c={c} />
+                ))}
+              </ResultGroup>
+            )}
             {near.length > 0 && (
-              <>
-                <h3 className="pt-3 text-[13.5px] font-semibold text-ink-2">Close matches (one feature differs)</h3>
+              <ResultGroup title={`Close matches · ${near.length}`} description="One of your answers differs – worth a look if you are unsure of it.">
                 {near.map((c) => (
                   <CandidateCard key={c.species.id} c={c} />
                 ))}
-              </>
+              </ResultGroup>
             )}
           </>
         )}
       </section>
+
+      {/* Phones: the list sits below ten questions – keep the count in view and jump to it. */}
+      {answeredCount > 0 && data && (
+        <div className="pointer-events-none sticky bottom-3 z-10 flex justify-center lg:hidden">
+          <Button variant="primary" className="pointer-events-auto shadow-lg" iconRight={<ArrowDown />} onClick={showResults}>
+            {fmt.plural(data.matching, 'matching species', 'matching species')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3 pt-3">
+      <div>
+        <h3 className="text-[13.5px] font-semibold text-ink-2">{title}</h3>
+        <p className="text-[12.5px] text-ink-3">{description}</p>
+      </div>
+      {children}
     </div>
   );
 }
@@ -130,6 +216,8 @@ function KeyTool() {
 function CandidateCard({ c }: { c: KeyCandidate }) {
   const { user } = useAuth();
   const s = c.species;
+  // Every answered feature, in the order of the questions: matches, unknowns and differences alike.
+  const answeredTraits = KEY_TRAIT_IDS.filter((t) => c.matchedTraits.includes(t) || c.unknownTraits.includes(t) || c.conflictTraits.includes(t));
   return (
     <article className="flex gap-4 rounded-lg border border-line bg-surface p-3 shadow-xs">
       <Link to={`/species/${s.id}`} className="size-20 shrink-0 overflow-hidden rounded-md bg-subtle sm:size-24" tabIndex={-1} aria-hidden>
@@ -142,28 +230,42 @@ function CandidateCard({ c }: { c: KeyCandidate }) {
           </Link>
           {c.answered > 0 && (
             <span className="tabular text-[12.5px] text-ink-3">
-              {c.matched}/{c.answered} match{c.unknown > 0 ? ` · ${c.unknown} unknown` : ''}
+              {c.matched} of {c.answered} match
             </span>
           )}
         </div>
         <p className="text-[13px] italic text-ink-2">{s.scientificName}</p>
-        {c.answered > 0 && (
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--status-good)_18%,var(--surface))]" aria-hidden>
-            <div className="h-full rounded-full bg-status-good" style={{ width: `${Math.round(c.score * 100)}%` }} />
-          </div>
+        {answeredTraits.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Your answers compared">
+            {answeredTraits.map((t) => {
+              const label = KEY_TRAITS[t].label;
+              if (c.matchedTraits.includes(t))
+                return (
+                  <li key={t}>
+                    <Badge tone="success" icon={<Check />}>
+                      {label}
+                    </Badge>
+                  </li>
+                );
+              if (c.unknownTraits.includes(t))
+                return (
+                  <li key={t}>
+                    <Badge icon={<CircleHelp />} title={`No information on ${label.toLowerCase()} for ${s.commonName} yet`}>
+                      {label}?
+                    </Badge>
+                  </li>
+                );
+              const has = (c.conflictValues[t] ?? []).map((v) => shortOption(t, v)).join(' or ');
+              return (
+                <li key={t}>
+                  <Badge tone="danger" icon={<X />} title={`${s.commonName}: ${has}`}>
+                    {label}: {has}
+                  </Badge>
+                </li>
+              );
+            })}
+          </ul>
         )}
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {c.matchedTraits.map((t) => (
-            <Badge key={t} tone="success" icon={<Check />}>
-              {KEY_TRAITS[t as KeyTrait]?.label ?? t}
-            </Badge>
-          ))}
-          {c.conflictTraits.map((t) => (
-            <Badge key={t} tone="danger" icon={<X />}>
-              {KEY_TRAITS[t as KeyTrait]?.label ?? t}
-            </Badge>
-          ))}
-        </div>
         {user && (
           <Link to={`/contribute?speciesId=${s.id}&idMethod=key`} className="mt-2 inline-block text-[12.5px] font-medium text-accent-ink hover:underline">
             Record a tree as {s.commonName} →
@@ -202,9 +304,9 @@ function PhotoTool() {
     return (
       <EmptyState
         icon={<ScanSearch />}
-        title="Sign in to use photo identification"
-        description="Photo identification uses a limited daily quota, so it is available to signed-in contributors."
-        action={<LinkButton to="/login?next=/identify" variant="primary">Sign in</LinkButton>}
+        title="Log in to use photo identification"
+        description="Photo identification uses a limited daily quota, so it is available to contributors who are logged in."
+        action={<LinkButton to="/login?next=/identify" variant="primary">Login</LinkButton>}
       />
     );
   }

@@ -187,7 +187,7 @@ Applying migrations…
 Seeding reference data…
   → administrator created: admin@arborgis.local
     generated password: ••••-••••-••••-••••
-    (shown only once – sign in and change it under My account → Security)
+    (shown only once – log in and change it under My account → Security)
   → species catalog: 26 added (0 already present)
   → articles: 6 added
 Seeding demo data…
@@ -246,7 +246,7 @@ npm run dev
 ```
 
 1. Open <http://localhost:5173> – this is the **Public Portal** that visitors see.
-2. Click **Sign in** and use `admin@arborgis.local` with the password from Step 5. Staff accounts land on the **Admin Panel** (`/admin`); **View site** takes you back to the public pages.
+2. Click **Login** and use `admin@arborgis.local` with the password from Step 5. Staff accounts land on the **Admin Panel** (`/admin`); **View site** takes you back to the public pages.
 3. Open **My account → Security** and change the password.
 
 Keep the terminal open while you use the app, and press **Ctrl + C** to stop it. PostgreSQL keeps running in the

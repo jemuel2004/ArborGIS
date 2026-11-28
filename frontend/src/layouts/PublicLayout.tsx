@@ -146,7 +146,7 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
                   }}
                   className="block w-full rounded-md px-3 py-2 text-left text-[14px] font-medium text-danger-ink hover:bg-danger-soft"
                 >
-                  Sign out
+                  Logout
                 </button>
               </li>
             </ul>
@@ -156,7 +156,7 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
                 Join ArborGIS
               </LinkButton>
               <LinkButton to="/login" block onClick={onClose}>
-                Sign in
+                Login
               </LinkButton>
             </div>
           )}
@@ -217,7 +217,7 @@ export function PublicLayout() {
               ) : (
                 <>
                   <LinkButton to="/login" size="sm" variant="ghost">
-                    Sign in
+                    Login
                   </LinkButton>
                   <LinkButton to="/register" size="sm" variant="primary" className="hidden sm:inline-flex">
                     Join

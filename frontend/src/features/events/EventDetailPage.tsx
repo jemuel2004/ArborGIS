@@ -114,7 +114,7 @@ export default function EventDetailPage() {
       </Button>
     ) : (
       <LinkButton to={`/login?next=/events/${ev.id}`} variant="primary">
-        Sign in to register
+        Log in to register
       </LinkButton>
     );
   }

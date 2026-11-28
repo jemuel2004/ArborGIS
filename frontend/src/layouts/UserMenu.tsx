@@ -16,7 +16,7 @@ export function UserMenu() {
   const signOut = useSignOut();
   if (!user) return null;
 
-  const signOutItem: MenuItem = { key: 'out', label: 'Sign out', icon: <LogOut />, onSelect: () => void signOut(), danger: true };
+  const signOutItem: MenuItem = { key: 'out', label: 'Logout', icon: <LogOut />, onSelect: () => void signOut(), danger: true };
   const items: (MenuItem | 'divider')[] =
     area === 'admin'
       ? [

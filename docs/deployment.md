@@ -17,7 +17,7 @@ The recommended setup uses three free services. The repository already contains 
 
 Why it is built this way:
 
-- **The browser only talks to Vercel.** Vercel forwards `/api` and `/uploads` to Render, so the sign-in cookie
+- **The browser only talks to Vercel.** Vercel forwards `/api` and `/uploads` to Render, so the login cookie
   belongs to the website's own address and works in every browser. If the browser called `onrender.com` directly,
   Safari and Firefox would block that "third-party" cookie and signing in would fail there.
 - **Photos are stored in the database.** Render's free plan wipes its disk on every restart and deploy, so the
@@ -111,7 +111,7 @@ To add your own domain later, add it in Vercel (**Settings → Domains**) and li
 ## Check the deployment
 
 1. The home page shows numbers, species photos and the map. The browser console shows no errors.
-2. Sign in as an administrator: you land on the **Admin Panel** (`/admin`).
+2. Log in as an administrator: you land on the **Admin Panel** (`/admin`).
 3. Add a photo to a record, then open the record in a private window: the photo shows.
 4. Optional – the automated browser check, from this computer:
 
@@ -213,5 +213,5 @@ There, set `TRUST_PROXY=true` and keep the photos on disk (`UPLOAD_STORAGE=disk`
 - The database connection string and the Pl@ntNet key exist only in the API's environment (Render) and in your own
   `backend/.env` – never in `frontend/.env*` or in the repository. If one leaks, reset the password in Neon
   (**Roles → Reset password**) and update `DATABASE_URL`.
-- Change the first administrator's password after the first sign-in (**My account → Security**).
-- Sign-in is limited per address and per account, so passwords cannot be guessed quickly.
+- Change the first administrator's password after the first login (**My account → Security**).
+- Login is limited per address and per account, so passwords cannot be guessed quickly.

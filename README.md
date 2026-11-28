@@ -19,10 +19,10 @@ It works on phones in the field – including without signal – and on desktops
 
 | Area | What you can do |
 | --- | --- |
-| **Identification** | Multi-access identification key (leaf, bark, sap, flower, fruit, trunk, habitat), species profiles with local names, look-alike comparison, expert verification queue, optional photo identification (Pl@ntNet). |
+| **Identification** | Multi-access identification key (leaf, bark, sap, flower, fruit, trunk, habitat) that shows how many species each choice leaves, greys out choices no remaining species has, and lists species with missing information apart from confirmed matches; species profiles with local names, look-alike comparison, expert verification queue, optional photo identification (Pl@ntNet). |
 | **Mapping (GIS)** | Interactive map with clustering, street / satellite / terrain base maps, filters shared by URL, place search, GPS "locate me", imported GIS layers (GeoJSON), planting-site outlines, hotspot grid, totals-by-area (choropleth), polygon and radius **area analysis** (richness, Shannon, Simpson, evenness, carbon). |
 | **Monitoring** | Tree records with printable **QR tags**, repeat measurements (DBH, height, crown, condition, phenology, threats) with photos, growth charts, monitoring-due lists, **planting sites** with batches and survival counts, **post-typhoon rapid assessment**, incident reporting with a status workflow and anonymous reporting. |
-| **Conservation** | DENR & IUCN status, **location masking** for sensitive species, threatened-species hotspots, a **native-species planting recommender**, seed calendar with mother trees, heritage-tree registry, above-ground **carbon** estimates (Chave 2014 / Brown 1997), planting **events** with registration, attendance and certificates, tree **adoption**, news, guides and announcements. |
+| **Conservation** | DENR & IUCN status, **location masking** for sensitive species, threatened-species hotspots, a **native-species planting recommender**, seed calendar with mother trees, heritage-tree registry, above-ground **carbon** estimates (Chave 2014 / Brown 1997), planting **events** with registration, attendance and certificates, tree **adoption**, news, guides and announcements with **cover pictures** (with photo credit and source link). |
 | **Publishing** | Species, articles and announcements, events, planting sites and map layers are **Draft → Published → Unpublished**. Only administrators publish; drafts and unpublished items never reach the Public Portal (enforced by the API). |
 | **Insights** | Admin dashboard (work waiting, publishing status, recent activity), public statistics with trends and breakdowns (each chart has a table view), six printable / CSV reports, exports to CSV, GeoJSON, KML and **Darwin Core** (GBIF), CSV/GeoJSON bulk import. |
 | **Platform** | Accounts and roles, **profile photos** (circle crop), a **custom system logo** (Admin Panel → Settings → Branding), notifications, audit log, light & dark themes, subtle motion (scroll reveal, list and dialog transitions; reduced automatically for people who prefer less motion), responsive from 360 px phones to desktops, installable **offline-capable PWA** with an upload queue, Data Privacy Act (RA 10173) notice, consent, data export and self-service account deletion. |
@@ -99,7 +99,7 @@ npm run db:setup -- --demo    # …and add clearly labelled demo data (trees, si
 ```
 
 The first administrator is `SEED_ADMIN_EMAIL` (default `admin@arborgis.local`). If `SEED_ADMIN_PASSWORD` is empty, a strong
-password is generated and **printed once** – sign in and change it under *My account → Security*.
+password is generated and **printed once** – log in and change it under *My account → Security*.
 The demo option prints four demo accounts (monitor, expert, two contributors). Remove all demo data later with
 `npm run db:demo:clear`.
 
@@ -143,7 +143,7 @@ table under **Admin Panel → Users & roles → Roles & permissions**. An automa
 
 | Role | Public Portal | Admin Panel |
 | --- | --- | --- |
-| Visitor | Browse published content | – (asked to sign in) |
+| Visitor | Browse published content | – (asked to log in) |
 | Contributor | Record trees, add measurements to own/adopted trees, report incidents, join events, adopt trees, export own records | No access |
 | Field monitor | Same as contributor | Dashboard, tree records, monitoring, incidents, events, planting sites, map, reports, settings |
 | Expert validator | Same as contributor | Dashboard, review queue, tree records, incidents (read), species, articles & announcements, events, map, reports, settings |
@@ -151,15 +151,15 @@ table under **Admin Panel → Users & roles → Roles & permissions**. An automa
 
 **Managing people** (Admin Panel → Users & roles, administrators):
 
-- **Add staff member** – creates the account with a temporary password, shown once. At the first sign-in the person
+- **Add staff member** – creates the account with a temporary password, shown once. At the first login the person
   must choose their own password and accept the privacy notice themselves; until then the API refuses everything else.
-- **Edit details** – name, sign-in email and organisation; when the email changes, the person is notified.
+- **Edit details** – name, login email and organisation; when the email changes, the person is notified.
 - **Change role** – shows exactly what the person gains and loses before you confirm; they are notified, and the new
   role applies to their very next request.
 - **Change password** – generate a temporary password (recommended), or type one you agreed on, optionally asking them
-  to choose their own at the next sign-in. Either way their old password stops working and every session ends.
-- **Sign out everywhere**, **Deactivate / Reactivate**.
-- Everyone, administrators included, changes their own name, organisation and **sign-in email** under
+  to choose their own at the next login. Either way their old password stops working and every session ends.
+- **Log out everywhere**, **Deactivate / Reactivate**.
+- Everyone, administrators included, changes their own name, organisation and **login email** under
   **My account / Settings → Profile** (a new email asks for the current password) and their password under **Password**.
 - Safeguards: nobody changes their own role or deactivates themselves, there is always at least one active
   administrator, and every change is recorded in the audit log.
@@ -215,9 +215,9 @@ Run from the repository root.
 
 ## Security
 
-- Passwords hashed with **scrypt** (OWASP parameters); constant-time login; rate-limited sign-in.
+- Passwords hashed with **scrypt** (OWASP parameters); constant-time login; rate-limited logins.
 - Server-side **sessions** in PostgreSQL (only a SHA-256 hash is stored), HttpOnly cookies with configurable SameSite,
-  `__Host-`/Secure in production, rotated on sign-in, revoked on password change, reset or deactivation.
+  `__Host-`/Secure in production, rotated on login, revoked on password change, reset or deactivation.
 - **CORS** allow-list (`CORS_ORIGINS`) for a frontend on another address; **CSRF** protection by Origin checks against
   the same list.
 - **Content-Security-Policy:** the API sends a deny-all policy; the static site carries a build-time policy that allows
@@ -273,7 +273,7 @@ Set `E2E_API_URL` when the API runs on another address, as in production.
 
 The repository is ready for a free three-part setup: the website on **Vercel** ([`vercel.json`](vercel.json)), the
 API on **Render** ([`render.yaml`](render.yaml)) and the database – photos included – on **Neon**. Vercel forwards
-`/api` and `/uploads` to Render, so sign-in works in every browser, and `npm run db:copy-to-cloud` copies this
+`/api` and `/uploads` to Render, so login works in every browser, and `npm run db:copy-to-cloud` copies this
 computer's data and photos to Neon. The step-by-step guide, the environment variables and other hosting options are
 in **[docs/deployment.md](docs/deployment.md)**.
 

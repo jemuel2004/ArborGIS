@@ -130,6 +130,14 @@ export function Checkbox({ label, description, className, id, ref, ...rest }: Ch
 interface ChipOption<T extends string> {
   value: T;
   label: ReactNode;
+  /** Shown after the label, e.g. how many results the option leaves. */
+  count?: number;
+  /** Read after the label by screen readers, e.g. "3 species". */
+  countLabel?: string;
+  /** Not available right now (an option that is already chosen can always be cleared). */
+  disabled?: boolean;
+  /** Tooltip, e.g. why the option is not available. */
+  title?: string;
 }
 
 /** Multi- or single-select toggle chips (a group of pressable buttons). */
@@ -152,22 +160,39 @@ export function ChipGroup<T extends string>({
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => {
         const active = value.includes(o.value);
+        const disabled = !!o.disabled && !active;
         return (
           <button
             key={o.value}
             type="button"
             aria-pressed={active}
+            disabled={disabled}
+            title={o.title}
             onClick={() => onChange(active ? value.filter((v) => v !== o.value) : multiple ? [...value, o.value] : [o.value])}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
               size === 'sm' ? 'px-2.5 py-1 text-[12.5px]' : 'px-3 py-1.5 text-[13px]',
               active
                 ? 'border-accent bg-accent-soft font-medium text-accent-ink'
-                : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-hover hover:text-ink',
+                : disabled
+                  ? 'cursor-not-allowed border-dashed border-line bg-transparent text-ink-3 opacity-60'
+                  : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:bg-hover hover:text-ink',
             )}
           >
             {active && <Check className="size-3.5" strokeWidth={2.5} aria-hidden />}
             {o.label}
+            {o.count !== undefined && (
+              <span
+                className={cn(
+                  'tabular min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-semibold leading-[1.15rem]',
+                  active ? 'bg-accent text-on-accent' : disabled ? 'bg-subtle text-ink-3' : 'bg-subtle text-ink-2',
+                )}
+                aria-hidden={o.countLabel ? true : undefined}
+              >
+                {o.count}
+              </span>
+            )}
+            {o.countLabel && <span className="sr-only">, {o.countLabel}</span>}
           </button>
         );
       })}

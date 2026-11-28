@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BadgeCheck, CalendarDays, Camera, Map as MapIcon, Search, Sprout } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
-import { ARTICLE_CATEGORY_LABELS, MONTH_NAMES } from '@shared/constants';
+import { MONTH_NAMES } from '@shared/constants';
 import type { ArticleSummary, DashboardStats, EventSummary, Paginated, SpeciesSummary } from '@shared/types';
 import { DenrBadge, IucnBadge, OriginBadge } from '@/components/domain/Badges';
 import { HeroTree } from '@/components/illustrations/HeroTree';
@@ -13,6 +13,7 @@ import { Page } from '@/components/ui/Layout';
 import { CountUp, Reveal } from '@/components/ui/Reveal';
 import { Skeleton } from '@/components/ui/Spinner';
 import { ContourLines } from '@/features/auth/AuthBackground';
+import { ArticleCard } from '@/features/learn/ArticleCover';
 import { useTitle } from '@/hooks';
 import { useAuth } from '@/hooks/auth';
 import { fmt } from '@/lib/format';
@@ -218,15 +219,8 @@ export default function HomePage() {
               <SectionHeader title="Announcements" to="/news?category=announcement" />
               <div className="grid gap-4 md:grid-cols-3">
                 {announcements.data!.items.map((a, i) => (
-                  <Reveal key={a.id} delay={i * 90}>
-                    <Link
-                      to={`/news/${a.slug}`}
-                      className="group flex h-full flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-accent-line hover:shadow-md"
-                    >
-                      <span className="text-[12.5px] text-ink-3">{fmt.date(a.publishedAt ?? a.updatedAt)}</span>
-                      <span className="mt-1.5 text-[16px] font-semibold leading-snug text-ink group-hover:text-accent-ink">{a.title}</span>
-                      <span className="mt-2 line-clamp-3 text-[14px] text-ink-2">{a.summary}</span>
-                    </Link>
+                  <Reveal key={a.id} delay={i * 90} className="h-full">
+                    <ArticleCard article={a} />
                   </Reveal>
                 ))}
               </div>
@@ -318,16 +312,8 @@ export default function HomePage() {
               <SectionHeader title="News & guides" description="Field guides, conservation stories and laws on Philippine trees." to="/news" />
               <div className="grid gap-4 md:grid-cols-3">
                 {guides.map((a, i) => (
-                  <Reveal key={a.id} delay={i * 90}>
-                    <Link
-                      to={`/news/${a.slug}`}
-                      className="group flex h-full flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-accent-line hover:shadow-md"
-                    >
-                      <span className="text-[12.5px] font-medium text-accent-ink">{ARTICLE_CATEGORY_LABELS[a.category]}</span>
-                      <span className="mt-1.5 text-[16px] font-semibold leading-snug text-ink group-hover:text-accent-ink">{a.title}</span>
-                      <span className="mt-2 line-clamp-3 flex-1 text-[14px] text-ink-2">{a.summary}</span>
-                      <span className="mt-3 text-[12.5px] text-ink-3">{a.readingMinutes} min read</span>
-                    </Link>
+                  <Reveal key={a.id} delay={i * 90} className="h-full">
+                    <ArticleCard article={a} />
                   </Reveal>
                 ))}
               </div>

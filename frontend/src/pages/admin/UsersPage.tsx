@@ -101,22 +101,22 @@ function PeopleTab() {
     mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) => api.patch<{ user: AdminUser }>(`/api/users/${id}`, { isActive }),
     onSuccess: async ({ user }) => {
       await refresh();
-      toast.success(user.isActive ? `${user.fullName} can sign in again.` : `${user.fullName} was deactivated and signed out.`);
+      toast.success(user.isActive ? `${user.fullName} can log in again.` : `${user.fullName} was deactivated and logged out.`);
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
 
   const signOut = async (u: AdminUser) => {
     const ok = await confirm({
-      title: `Sign ${u.fullName} out everywhere?`,
-      message: 'Every device where they are signed in is signed out. Their password stays the same.',
-      confirmLabel: 'Sign out everywhere',
+      title: `Log ${u.fullName} out everywhere?`,
+      message: 'Every device where they are logged in is logged out. Their password stays the same.',
+      confirmLabel: 'Log out everywhere',
       tone: 'primary',
     });
     if (!ok) return;
     try {
       const res = await api.post<{ revoked: number }>(`/api/users/${u.id}/sign-out`);
-      toast.success(res.revoked ? `Signed out of ${fmt.plural(res.revoked, 'session')}.` : `${u.fullName} was not signed in anywhere.`);
+      toast.success(res.revoked ? `Logged out of ${fmt.plural(res.revoked, 'session')}.` : `${u.fullName} was not logged in anywhere.`);
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -124,7 +124,7 @@ function PeopleTab() {
   const deactivate = async (u: AdminUser) => {
     const ok = await confirm({
       title: `Deactivate ${u.fullName}?`,
-      message: 'They are signed out at once and cannot sign in until an administrator reactivates the account. Their records stay.',
+      message: 'They are logged out at once and cannot log in until an administrator reactivates the account. Their records stay.',
       confirmLabel: 'Deactivate',
     });
     if (ok) setActive.mutate({ id: u.id, isActive: false });
@@ -204,7 +204,7 @@ function PeopleTab() {
                     { key: 'details', label: 'Edit details…', icon: <Pencil />, onSelect: () => setEditing(u) },
                     { key: 'role', label: 'Change role…', icon: <UserCog />, onSelect: () => setChanging(u) },
                     { key: 'password', label: 'Change password…', icon: <KeyRound />, onSelect: () => setPasswordFor(u) },
-                    { key: 'signout', label: 'Sign out everywhere', icon: <LogOut />, onSelect: () => void signOut(u) },
+                    { key: 'signout', label: 'Log out everywhere', icon: <LogOut />, onSelect: () => void signOut(u) },
                     'divider',
                     u.isActive
                       ? { key: 'deactivate', label: 'Deactivate account', icon: <UserX />, danger: true, onSelect: () => void deactivate(u) }
@@ -219,7 +219,7 @@ function PeopleTab() {
                       {self && <Badge>You</Badge>}
                       {!u.isActive && <Badge tone="danger">Deactivated</Badge>}
                       {u.isActive && (u.mustChangePassword || u.needsConsent) && (
-                        <Badge tone="warning" title="Signs in with a temporary password and must choose their own first">
+                        <Badge tone="warning" title="Logs in with a temporary password and must choose their own first">
                           Temporary password
                         </Badge>
                       )}
@@ -229,7 +229,7 @@ function PeopleTab() {
                       {u.organization && ` · ${u.organization}`}
                     </p>
                     <p className="text-[12.5px] text-ink-3">
-                      Last sign-in {u.lastLoginAt ? fmt.relative(u.lastLoginAt) : 'never'} · {fmt.plural(u.treeCount, 'tree')} recorded
+                      Last login {u.lastLoginAt ? fmt.relative(u.lastLoginAt) : 'never'} · {fmt.plural(u.treeCount, 'tree')} recorded
                     </p>
                   </div>
                   <RoleBadge role={u.role} />
@@ -268,7 +268,7 @@ function EditDetailsDialog({ user, onClose }: { user: AdminUser; onClose: () => 
     try {
       const res = await api.patch<{ user: AdminUser }>(`/api/users/${user.id}`, values);
       await qc.invalidateQueries({ queryKey: ['users'] });
-      toast.success(res.user.email !== user.email ? `Saved. ${res.user.fullName} now signs in with ${res.user.email}.` : `Saved ${res.user.fullName}’s details.`);
+      toast.success(res.user.email !== user.email ? `Saved. ${res.user.fullName} now logs in with ${res.user.email}.` : `Saved ${res.user.fullName}’s details.`);
       onClose();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setError('email', { message: err.message });
@@ -281,7 +281,7 @@ function EditDetailsDialog({ user, onClose }: { user: AdminUser; onClose: () => 
       open
       onClose={onClose}
       title={`Edit ${user.fullName}`}
-      description="The email is the address they sign in with. If you change it, they are notified and sign in with the new one."
+      description="The email is the address they log in with. If you change it, they are notified and log in with the new one."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -300,7 +300,7 @@ function EditDetailsDialog({ user, onClose }: { user: AdminUser; onClose: () => 
         <Field label="Full name" htmlFor="edit-name" error={e.fullName?.message}>
           <Input id="edit-name" autoComplete="off" invalid={!!e.fullName} {...register('fullName')} />
         </Field>
-        <Field label="Email (sign-in name)" htmlFor="edit-email" error={e.email?.message}>
+        <Field label="Email (login name)" htmlFor="edit-email" error={e.email?.message}>
           <Input id="edit-email" type="email" autoComplete="off" invalid={!!e.email} {...register('email')} />
         </Field>
         <Field label="Organisation" htmlFor="edit-org" optional error={e.organization?.message}>
@@ -315,7 +315,7 @@ function EditDetailsDialog({ user, onClose }: { user: AdminUser; onClose: () => 
 // ── Someone's password ───────────────────────────────────────────────────────
 
 /**
- * Either a temporary password generated by the system (recommended: shown once, replaced by the person at sign-in)
+ * Either a temporary password generated by the system (recommended: shown once, replaced by the person at login)
  * or a password the administrator types. Either way the old password stops working and every session ends.
  */
 function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose: () => void; onIssued: (issued: IssuedPassword) => void }) {
@@ -346,7 +346,7 @@ function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose:
     try {
       await api.post<{ user: AdminUser }>(`/api/users/${user.id}/password`, values);
       await qc.invalidateQueries({ queryKey: ['users'] });
-      toast.success(values.mustChange ? `Password set. ${user.fullName} must choose their own at the next sign-in.` : `Password changed for ${user.fullName}.`);
+      toast.success(values.mustChange ? `Password set. ${user.fullName} must choose their own at the next login.` : `Password changed for ${user.fullName}.`);
       onClose();
     } catch (err) {
       if (!applyFieldErrors(err, setError, ['password'])) toast.error(errorMessage(err));
@@ -366,7 +366,7 @@ function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose:
       open
       onClose={onClose}
       title={`Change ${user.fullName}’s password`}
-      description="Their current password stops working and they are signed out on every device."
+      description="Their current password stops working and they are logged out on every device."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -383,7 +383,7 @@ function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose:
       }
     >
       <div className="space-y-3">
-        {option('temporary', 'Generate a temporary password (recommended)', 'Shown to you once. They choose their own password at the next sign-in, so nobody else knows it.')}
+        {option('temporary', 'Generate a temporary password (recommended)', 'Shown to you once. They choose their own password at the next login, so nobody else knows it.')}
         {option('typed', 'Type a new password', 'For when you agreed on a password with them.')}
         {mode === 'typed' && (
           <form onSubmit={(ev) => void setTyped(ev)} noValidate className="space-y-3 pl-1 pt-1">
@@ -391,7 +391,7 @@ function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose:
               <PasswordInput id={`pw-new-${user.id}`} autoComplete="new-password" autoFocus invalid={!!formState.errors.password} {...register('password')} />
               <PasswordStrength password={password} />
             </Field>
-            <Checkbox {...register('mustChange')} label="Ask them to choose their own password at the next sign-in" />
+            <Checkbox {...register('mustChange')} label="Ask them to choose their own password at the next login" />
             <button type="submit" className="hidden" />
           </form>
         )}
@@ -516,7 +516,7 @@ function AddUserDialog({ open, onClose }: { open: boolean; onClose: () => void }
         onClose={onClose}
         size="lg"
         title="Add a staff member"
-        description="They receive a temporary password from you. At the first sign-in they choose their own password and accept the privacy notice."
+        description="They receive a temporary password from you. At the first login they choose their own password and accept the privacy notice."
         footer={
           <>
             <Button onClick={onClose}>Cancel</Button>
@@ -536,7 +536,7 @@ function AddUserDialog({ open, onClose }: { open: boolean; onClose: () => void }
             <Field label="Full name" htmlFor="add-name" error={e.fullName?.message}>
               <Input id="add-name" autoComplete="off" invalid={!!e.fullName} {...register('fullName')} />
             </Field>
-            <Field label="Email" htmlFor="add-email" hint="They sign in with this address." error={e.email?.message}>
+            <Field label="Email" htmlFor="add-email" hint="They log in with this address." error={e.email?.message}>
               <Input id="add-email" type="email" autoComplete="off" invalid={!!e.email} {...register('email')} />
             </Field>
             <Field label="Organisation" htmlFor="add-org" optional error={e.organization?.message}>
@@ -570,7 +570,7 @@ function TemporaryPasswordDialog({ issued, onClose }: { issued: IssuedPassword |
       () => toast.error('Could not copy – select the text and copy it instead.'),
     );
   const details = issued
-    ? `ArborGIS sign-in\nAddress: ${window.location.origin}/login\nEmail: ${issued.user.email}\nTemporary password: ${issued.password}\n\nAt your first sign-in you will choose your own password.`
+    ? `ArborGIS login\nAddress: ${window.location.origin}/login\nEmail: ${issued.user.email}\nTemporary password: ${issued.password}\n\nAt your first login you will choose your own password.`
     : '';
   return (
     <Modal
@@ -578,11 +578,11 @@ function TemporaryPasswordDialog({ issued, onClose }: { issued: IssuedPassword |
       onClose={onClose}
       size="md"
       title={issued?.created ? `${issued.user.fullName} was added` : 'Temporary password issued'}
-      description="Give these sign-in details to the person privately – in person or in a direct message. The password is shown only this once."
+      description="Give these login details to the person privately – in person or in a direct message. The password is shown only this once."
       footer={
         <>
-          <Button icon={<Copy />} onClick={() => copy(details, 'Sign-in details')}>
-            Copy sign-in details
+          <Button icon={<Copy />} onClick={() => copy(details, 'Login details')}>
+            Copy login details
           </Button>
           <Button variant="primary" onClick={onClose}>
             Done

@@ -69,7 +69,7 @@ export default function AccountSetupPage() {
       shake={shake}
       footer={
         <button type="button" onClick={() => void signOut()} className="font-semibold text-accent-ink hover:underline">
-          Sign out
+          Logout
         </button>
       }
     >
@@ -77,7 +77,7 @@ export default function AccountSetupPage() {
         <div className="flex gap-3 rounded-lg border border-line bg-subtle p-3 text-[13.5px] text-ink-2">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent-ink" aria-hidden />
           <p>
-            You are signed in as <span className="font-medium text-ink">{user.email}</span> ({ROLE_LABELS[user.role]}) with a temporary password from an
+            You are logged in as <span className="font-medium text-ink">{user.email}</span> ({ROLE_LABELS[user.role]}) with a temporary password from an
             administrator. Replace it with a password only you know.
           </p>
         </div>

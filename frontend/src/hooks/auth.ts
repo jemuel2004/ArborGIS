@@ -86,7 +86,7 @@ export function useSignOut() {
     } finally {
       markLeaving();
       await setSession(null);
-      toast.info('You have been signed out.');
+      toast.info('You have been logged out.');
       void navigate('/', { replace: true });
     }
   };

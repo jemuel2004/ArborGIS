@@ -54,6 +54,24 @@ export const optionalText = (max: number) =>
     .nullish()
     .transform((v) => (v ? v : null));
 
+const isWebLink = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.');
+  } catch {
+    return false;
+  }
+};
+
+/** Optional web address (http or https only, so no `javascript:` links); empty becomes `null`. */
+export const optionalWebLink = z
+  .string()
+  .trim()
+  .max(500, 'Keep the link under 500 characters')
+  .nullish()
+  .transform((v) => (v ? v : null))
+  .refine((v) => v === null || isWebLink(v), 'Use a full web address, e.g. https://commons.wikimedia.org/…');
+
 export const id = z.number({ error: 'Required' }).int().positive();
 export const idParam = z.coerce.number().int().positive();
 
@@ -537,6 +555,15 @@ export const articleInputSchema = z.object({
   summary: requiredText('Summary', 10, 400),
   body: requiredText('Body', 20, 60_000),
   category: z.enum(ARTICLE_CATEGORIES),
+  // The cover picture itself travels with the article as the multipart file "cover"; these describe it.
+  /** What the picture shows, for people who cannot see it. */
+  coverAlt: optionalText(250),
+  /** Who made the picture and under which licence. */
+  coverCredit: optionalText(250),
+  /** The page the picture came from, linked from the credit. */
+  coverSourceUrl: optionalWebLink,
+  /** Removes the current cover picture (ignored when a new one is uploaded). */
+  removeCover: z.boolean().optional(),
 });
 export type ArticleInput = z.input<typeof articleInputSchema>;
 
