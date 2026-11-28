@@ -1248,3 +1248,56 @@ describe('roles & permissions', () => {
     assert.ok(list.data.summary.total >= list.data.summary.active);
   });
 });
+
+describe('editing accounts', () => {
+  test('administrators edit anyone’s details; the person is told when their sign-in email changes', async () => {
+    const person = await makeUser('contributor');
+    const newEmail = `renamed-${RUN}@test.arborgis.local`;
+    assert.equal((await monitor.client.patch(`/api/users/${person.id}`, { fullName: 'Nope' })).status, 403, 'only users.manage edits other accounts');
+    const res = await admin.client.patch(`/api/users/${person.id}`, { fullName: 'Renamed Person', email: newEmail.toUpperCase(), organization: 'Barangay office' });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    assert.deepEqual([res.data.user.fullName, res.data.user.email, res.data.user.organization], ['Renamed Person', newEmail, 'Barangay office']);
+    assert.equal((await new Client().post('/api/auth/login', { email: person.email, password: PASSWORD })).status, 401, 'the old email no longer signs in');
+    assert.equal((await new Client().post('/api/auth/login', { email: newEmail, password: PASSWORD })).status, 200, 'the new one does');
+    assert.ok(await maybeOne(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'user.email'`, [person.id]), 'they are notified');
+    assert.equal((await admin.client.patch(`/api/users/${person.id}`, { email: monitor.email })).status, 409, 'emails stay unique');
+    const cleared = await admin.client.patch(`/api/users/${person.id}`, { organization: '' });
+    assert.equal(cleared.data.user.organization, null);
+    assert.equal(cleared.data.user.fullName, 'Renamed Person', 'fields that are not sent stay as they are');
+  });
+
+  test('everyone changes their own email with their password – administrators included', async () => {
+    const own = await makeUser('admin');
+    const newEmail = `self-${RUN}@test.arborgis.local`;
+    assert.equal((await own.client.patch(`/api/users/${own.id}`, { email: newEmail })).status, 409, 'not through user management');
+    const profile = { fullName: 'Test admin', organization: null };
+    assert.equal((await own.client.patch('/api/account', { ...profile, email: newEmail })).status, 400, 'the password is required');
+    assert.equal((await own.client.patch('/api/account', { ...profile, email: newEmail, currentPassword: 'wrong-password' })).status, 400);
+    const done = await own.client.patch('/api/account', { ...profile, email: newEmail, currentPassword: PASSWORD });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    assert.equal(done.data.user.email, newEmail);
+    assert.equal((await own.client.get('/api/auth/me')).data.user.email, newEmail, 'the session continues');
+    assert.equal((await new Client().post('/api/auth/login', { email: newEmail, password: PASSWORD })).status, 200);
+    assert.equal((await own.client.patch('/api/account', { fullName: 'Renamed Admin', organization: null })).status, 200, 'the name needs no password');
+  });
+
+  test('administrators set a password they choose, optionally to be replaced at sign-in', async () => {
+    const person = await makeUser('monitor');
+    const chosen = 'Mangrove-planting-day-2026';
+    assert.equal((await expert.client.post(`/api/users/${person.id}/password`, { password: chosen })).status, 403);
+    assert.equal((await admin.client.post(`/api/users/${person.id}/password`, { password: 'short' })).status, 400, 'the password rules apply');
+    const kept = await admin.client.post(`/api/users/${person.id}/password`, { password: chosen, mustChange: false });
+    assert.equal(kept.status, 200, JSON.stringify(kept.data));
+    assert.equal(kept.data.user.mustChangePassword, false);
+    assert.equal((await person.client.get('/api/auth/me')).data.user, null, 'the old sessions end');
+    const c = new Client();
+    assert.equal((await c.post('/api/auth/login', { email: person.email, password: chosen })).status, 200);
+    assert.equal((await c.get('/api/stats/monitoring')).status, 200, 'usable at once');
+    const temp = await admin.client.post(`/api/users/${person.id}/password`, { password: chosen });
+    assert.equal(temp.data.user.mustChangePassword, true, 'by default they must choose their own');
+    const d = new Client();
+    assert.equal((await d.post('/api/auth/login', { email: person.email, password: chosen })).status, 200);
+    assert.equal((await d.get('/api/stats/monitoring')).status, 403, 'until they do');
+    assert.equal((await admin.client.post(`/api/users/${admin.id}/password`, { password: chosen })).status, 409, 'not for your own account');
+  });
+});

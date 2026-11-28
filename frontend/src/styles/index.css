@@ -327,6 +327,11 @@
   input[type='number']::-webkit-inner-spin-button {
     opacity: 0.4;
   }
+  /* Password fields have their own show/hide button (PasswordInput); Edge would add a second eye. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
   [hidden] {
     display: none !important;
   }

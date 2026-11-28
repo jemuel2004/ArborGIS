@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, LogOut, MoreHorizontal, ShieldAlert, UserCheck, UserCog, UserPlus, Users, UserX } from 'lucide-react';
+import { Copy, KeyRound, LogOut, MoreHorizontal, Pencil, ShieldAlert, UserCheck, UserCog, UserPlus, UserRound, Users, UserX } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from '@shared/constants';
 import { ALL_PERMISSIONS, can } from '@shared/permissions';
-import { userCreateSchema } from '@shared/schemas';
+import { userCreateSchema, userDetailsSchema, userPasswordSchema } from '@shared/schemas';
+import { PasswordStrength } from '@/components/domain/PasswordStrength';
+import { PasswordInput } from '@/pages/account/PasswordInput';
 import type { AdminUser, UserList } from '@shared/types';
 import { RoleBadge } from '@/components/domain/Badges';
 import { Avatar, Badge } from '@/components/ui/Badge';
@@ -14,13 +16,13 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/components/ui/cn';
 import { useConfirm, useToast } from '@/components/ui/feedback-context';
-import { Field, Input, SearchInput, Select } from '@/components/ui/Form';
+import { Checkbox, Field, Input, SearchInput, Select } from '@/components/ui/Form';
 import { Page, PageHeader, Pagination, Tabs } from '@/components/ui/Layout';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState, ErrorState, LoadingRows } from '@/components/ui/States';
 import { RoleChangePreview, RolesMatrix } from '@/features/access/RoleAccess';
-import { api, applyFieldErrors, errorMessage } from '@/services/api';
+import { ApiError, api, applyFieldErrors, errorMessage } from '@/services/api';
 import { useAuth } from '@/hooks/auth';
 import { fmt } from '@/lib/format';
 import { useDebounced } from '@/hooks';
@@ -81,7 +83,10 @@ function PeopleTab() {
   const [role, setRole] = useState<Role | ''>('');
   const [status, setStatus] = useState<Status>('');
   const [page, setPage] = useState(1);
+  const navigate = useNavigate();
   const [changing, setChanging] = useState<AdminUser | null>(null);
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [passwordFor, setPasswordFor] = useState<AdminUser | null>(null);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
   const debounced = useDebounced(q, 300);
   const query = { q: debounced, role, active: status === '' ? undefined : status === 'active', page, pageSize: PAGE_SIZE };
@@ -101,22 +106,6 @@ function PeopleTab() {
     onError: (err) => toast.error(errorMessage(err)),
   });
 
-  const issuePassword = async (u: AdminUser) => {
-    const ok = await confirm({
-      title: `Issue a temporary password for ${u.fullName}?`,
-      message: 'Their current password stops working and they are signed out everywhere. At the next sign-in they must choose their own password.',
-      confirmLabel: 'Issue password',
-      tone: 'primary',
-    });
-    if (!ok) return;
-    try {
-      const res = await api.post<{ temporaryPassword: string; user: AdminUser }>(`/api/users/${u.id}/reset-password`);
-      await refresh();
-      setIssued({ user: res.user, password: res.temporaryPassword, created: false });
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
   const signOut = async (u: AdminUser) => {
     const ok = await confirm({
       title: `Sign ${u.fullName} out everywhere?`,
@@ -204,15 +193,23 @@ function PeopleTab() {
           <ul className="divide-y divide-line">
             {data.items.map((u) => {
               const self = u.id === me?.id;
-              const items: (MenuItem | 'divider')[] = [
-                { key: 'role', label: 'Change role…', icon: <UserCog />, onSelect: () => setChanging(u) },
-                { key: 'password', label: 'Issue a temporary password', icon: <KeyRound />, onSelect: () => void issuePassword(u) },
-                { key: 'signout', label: 'Sign out everywhere', icon: <LogOut />, onSelect: () => void signOut(u) },
-                'divider',
-                u.isActive
-                  ? { key: 'deactivate', label: 'Deactivate account', icon: <UserX />, danger: true, onSelect: () => void deactivate(u) }
-                  : { key: 'reactivate', label: 'Reactivate account', icon: <UserCheck />, onSelect: () => setActive.mutate({ id: u.id, isActive: true }) },
-              ];
+              // Your own details and password are changed in Settings (a new email asks for your password there);
+              // your own role and status only another administrator can change.
+              const items: (MenuItem | 'divider')[] = self
+                ? [
+                    { key: 'profile', label: 'Edit my profile and email', icon: <UserRound />, onSelect: () => void navigate('/admin/settings') },
+                    { key: 'password', label: 'Change my password', icon: <KeyRound />, onSelect: () => void navigate('/admin/settings?section=security') },
+                  ]
+                : [
+                    { key: 'details', label: 'Edit details…', icon: <Pencil />, onSelect: () => setEditing(u) },
+                    { key: 'role', label: 'Change role…', icon: <UserCog />, onSelect: () => setChanging(u) },
+                    { key: 'password', label: 'Change password…', icon: <KeyRound />, onSelect: () => setPasswordFor(u) },
+                    { key: 'signout', label: 'Sign out everywhere', icon: <LogOut />, onSelect: () => void signOut(u) },
+                    'divider',
+                    u.isActive
+                      ? { key: 'deactivate', label: 'Deactivate account', icon: <UserX />, danger: true, onSelect: () => void deactivate(u) }
+                      : { key: 'reactivate', label: 'Reactivate account', icon: <UserCheck />, onSelect: () => setActive.mutate({ id: u.id, isActive: true }) },
+                  ];
               return (
                 <li key={u.id} className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5', !u.isActive && 'bg-subtle/60')}>
                   <Avatar name={u.fullName} src={u.avatarUrl} className={cn('size-10', !u.isActive && 'opacity-60')} />
@@ -236,16 +233,12 @@ function PeopleTab() {
                     </p>
                   </div>
                   <RoleBadge role={u.role} />
-                  {self ? (
-                    <span className="w-9" title="Your own role and account are changed by another administrator" />
-                  ) : (
-                    <Menu
-                      items={items}
-                      trigger={({ toggle, open, id }) => (
-                        <IconButton label={`Manage ${u.fullName}`} icon={<MoreHorizontal />} onClick={toggle} aria-expanded={open} aria-controls={id} />
-                      )}
-                    />
-                  )}
+                  <Menu
+                    items={items}
+                    trigger={({ toggle, open, id }) => (
+                      <IconButton label={self ? 'Manage my account' : `Manage ${u.fullName}`} icon={<MoreHorizontal />} onClick={toggle} aria-expanded={open} aria-controls={id} />
+                    )}
+                  />
                 </li>
               );
             })}
@@ -255,8 +248,155 @@ function PeopleTab() {
       {data && <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onChange={setPage} />}
 
       {changing && <ChangeRoleDialog user={changing} onClose={() => setChanging(null)} />}
+      {editing && <EditDetailsDialog user={editing} onClose={() => setEditing(null)} />}
+      {passwordFor && <PasswordDialog user={passwordFor} onClose={() => setPasswordFor(null)} onIssued={setIssued} />}
       <TemporaryPasswordDialog issued={issued} onClose={() => setIssued(null)} />
     </>
+  );
+}
+
+// ── Someone's details ────────────────────────────────────────────────────────
+
+function EditDetailsDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { register, handleSubmit, setError, formState } = useForm({
+    resolver: zodResolver(userDetailsSchema),
+    defaultValues: { fullName: user.fullName, email: user.email, organization: user.organization ?? '' },
+  });
+  const onSubmit = handleSubmit(async (values) => {
+    try {
+      const res = await api.patch<{ user: AdminUser }>(`/api/users/${user.id}`, values);
+      await qc.invalidateQueries({ queryKey: ['users'] });
+      toast.success(res.user.email !== user.email ? `Saved. ${res.user.fullName} now signs in with ${res.user.email}.` : `Saved ${res.user.fullName}’s details.`);
+      onClose();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) setError('email', { message: err.message });
+      else if (!applyFieldErrors(err, setError, ['fullName', 'email', 'organization'])) setError('root', { message: errorMessage(err) });
+    }
+  });
+  const e = formState.errors;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Edit ${user.fullName}`}
+      description="The email is the address they sign in with. If you change it, they are notified and sign in with the new one."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!formState.isDirty} loading={formState.isSubmitting} onClick={() => void onSubmit()}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={(ev) => void onSubmit(ev)} noValidate className="space-y-4">
+        {e.root?.message && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 text-[13.5px] text-danger-ink">
+            {e.root.message}
+          </p>
+        )}
+        <Field label="Full name" htmlFor="edit-name" error={e.fullName?.message}>
+          <Input id="edit-name" autoComplete="off" invalid={!!e.fullName} {...register('fullName')} />
+        </Field>
+        <Field label="Email (sign-in name)" htmlFor="edit-email" error={e.email?.message}>
+          <Input id="edit-email" type="email" autoComplete="off" invalid={!!e.email} {...register('email')} />
+        </Field>
+        <Field label="Organisation" htmlFor="edit-org" optional error={e.organization?.message}>
+          <Input id="edit-org" autoComplete="off" invalid={!!e.organization} {...register('organization')} />
+        </Field>
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
+  );
+}
+
+// ── Someone's password ───────────────────────────────────────────────────────
+
+/**
+ * Either a temporary password generated by the system (recommended: shown once, replaced by the person at sign-in)
+ * or a password the administrator types. Either way the old password stops working and every session ends.
+ */
+function PasswordDialog({ user, onClose, onIssued }: { user: AdminUser; onClose: () => void; onIssued: (issued: IssuedPassword) => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [mode, setMode] = useState<'temporary' | 'typed'>('temporary');
+  const [generating, setGenerating] = useState(false);
+  const { register, handleSubmit, control, setError, formState } = useForm({
+    resolver: zodResolver(userPasswordSchema),
+    defaultValues: { password: '', mustChange: true },
+  });
+  const password = useWatch({ control, name: 'password' });
+
+  const generate = async () => {
+    setGenerating(true);
+    try {
+      const res = await api.post<{ temporaryPassword: string; user: AdminUser }>(`/api/users/${user.id}/reset-password`);
+      await qc.invalidateQueries({ queryKey: ['users'] });
+      onClose();
+      onIssued({ user: res.user, password: res.temporaryPassword, created: false });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setGenerating(false);
+    }
+  };
+  const setTyped = handleSubmit(async (values) => {
+    try {
+      await api.post<{ user: AdminUser }>(`/api/users/${user.id}/password`, values);
+      await qc.invalidateQueries({ queryKey: ['users'] });
+      toast.success(values.mustChange ? `Password set. ${user.fullName} must choose their own at the next sign-in.` : `Password changed for ${user.fullName}.`);
+      onClose();
+    } catch (err) {
+      if (!applyFieldErrors(err, setError, ['password'])) toast.error(errorMessage(err));
+    }
+  });
+  const option = (value: 'temporary' | 'typed', title: string, text: string) => (
+    <label className={cn('flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors', mode === value ? 'border-accent bg-accent-soft/50' : 'border-line hover:bg-hover')}>
+      <input type="radio" name={`pw-mode-${user.id}`} value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1 size-4 accent-[var(--color-accent)]" />
+      <span>
+        <span className="block text-[13.5px] font-medium text-ink">{title}</span>
+        <span className="mt-0.5 block text-[13px] text-ink-2">{text}</span>
+      </span>
+    </label>
+  );
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Change ${user.fullName}’s password`}
+      description="Their current password stops working and they are signed out on every device."
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          {mode === 'temporary' ? (
+            <Button variant="primary" loading={generating} onClick={() => void generate()}>
+              Generate password
+            </Button>
+          ) : (
+            <Button variant="primary" loading={formState.isSubmitting} onClick={() => void setTyped()}>
+              Set password
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {option('temporary', 'Generate a temporary password (recommended)', 'Shown to you once. They choose their own password at the next sign-in, so nobody else knows it.')}
+        {option('typed', 'Type a new password', 'For when you agreed on a password with them.')}
+        {mode === 'typed' && (
+          <form onSubmit={(ev) => void setTyped(ev)} noValidate className="space-y-3 pl-1 pt-1">
+            <Field label="New password" htmlFor={`pw-new-${user.id}`} hint="At least 10 characters." error={formState.errors.password?.message}>
+              <PasswordInput id={`pw-new-${user.id}`} autoComplete="new-password" autoFocus invalid={!!formState.errors.password} {...register('password')} />
+              <PasswordStrength password={password} />
+            </Field>
+            <Checkbox {...register('mustChange')} label="Ask them to choose their own password at the next sign-in" />
+            <button type="submit" className="hidden" />
+          </form>
+        )}
+      </div>
+    </Modal>
   );
 }
 

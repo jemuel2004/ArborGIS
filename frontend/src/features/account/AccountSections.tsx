@@ -14,7 +14,7 @@ import { meQueryKey, useSetSession } from '@/hooks/auth';
 import { useSuccessFlash } from '@/hooks/motion';
 import { fmt } from '@/lib/format';
 import { PasswordInput } from '@/pages/account/PasswordInput';
-import { api, applyFieldErrors, errorMessage } from '@/services/api';
+import { ApiError, api, applyFieldErrors, errorMessage } from '@/services/api';
 import { AvatarEditor } from '@/features/settings/ImageEditors';
 import { SettingsCard } from '@/features/settings/SettingsShell';
 
@@ -23,18 +23,28 @@ export function ProfileSection({ user }: { user: SessionUser }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [saved, flash] = useSuccessFlash();
-  const { register, handleSubmit, setError, reset, formState } = useForm({
+  const { register, handleSubmit, setError, reset, control, formState } = useForm({
     resolver: zodResolver(profileSchema),
-    defaultValues: { fullName: user.fullName, organization: user.organization ?? '' },
+    defaultValues: { fullName: user.fullName, organization: user.organization ?? '', email: user.email, currentPassword: '' },
   });
+  // The email is the sign-in name: a new one needs the current password.
+  const email = useWatch({ control, name: 'email' });
+  const emailChanged = (email ?? '').trim().toLowerCase() !== user.email;
   const onSubmit = handleSubmit(async (values) => {
+    if (emailChanged && !values.currentPassword) {
+      setError('currentPassword', { message: 'Enter your current password to change your email.' });
+      return;
+    }
     try {
-      const res = await api.patch<{ user: SessionUser }>('/api/account', values);
+      const body = { fullName: values.fullName, organization: values.organization, ...(emailChanged ? { email: values.email, currentPassword: values.currentPassword } : {}) };
+      const res = await api.patch<{ user: SessionUser }>('/api/account', body);
       qc.setQueryData(meQueryKey, res.user);
-      reset({ fullName: res.user.fullName, organization: res.user.organization ?? '' });
+      reset({ fullName: res.user.fullName, organization: res.user.organization ?? '', email: res.user.email, currentPassword: '' });
       flash();
+      if (emailChanged) toast.success(`From now on you sign in with ${res.user.email}.`);
     } catch (err) {
-      if (!applyFieldErrors(err, setError, ['fullName', 'organization'])) toast.error(errorMessage(err));
+      if (err instanceof ApiError && err.status === 409) setError('email', { message: err.message });
+      else if (!applyFieldErrors(err, setError, ['fullName', 'organization', 'email', 'currentPassword'])) toast.error(errorMessage(err));
     }
   });
   const e = formState.errors;
@@ -64,9 +74,14 @@ export function ProfileSection({ user }: { user: SessionUser }) {
             <Field label="Organization" htmlFor="p-org" optional error={e.organization?.message}>
               <Input id="p-org" autoComplete="organization" invalid={!!e.organization} {...register('organization')} />
             </Field>
-            <Field label="Email" htmlFor="p-email">
-              <Input id="p-email" value={user.email} readOnly disabled />
+            <Field label="Email" htmlFor="p-email" hint="You sign in with this address." error={e.email?.message}>
+              <Input id="p-email" type="email" autoComplete="email" invalid={!!e.email} {...register('email')} />
             </Field>
+            {emailChanged && (
+              <Field label="Current password" htmlFor="p-current" hint="Needed to change the email you sign in with." error={e.currentPassword?.message}>
+                <PasswordInput id="p-current" autoComplete="current-password" invalid={!!e.currentPassword} {...register('currentPassword')} />
+              </Field>
+            )}
             <Field label="Role" htmlFor="p-role">
               <div id="p-role" className="flex h-10 items-center gap-2">
                 <RoleBadge role={user.role} />

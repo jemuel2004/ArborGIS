@@ -103,9 +103,28 @@ accountRouter.use(requireAuth);
 accountRouter.patch('/', async (req, res) => {
   const user = currentUser(req);
   const input = profileSchema.parse(req.body);
+  // The email is how the person signs in, so changing it needs their current password (as a password change does).
+  const changingEmail = input.email !== undefined && input.email !== user.email;
+  if (changingEmail) {
+    const row = await one<{ passwordHash: string }>('SELECT password_hash AS "passwordHash" FROM users WHERE id = $1', [user.id]);
+    if (!input.currentPassword || !(await verifyPassword(input.currentPassword, row.passwordHash))) {
+      throw new HttpError(400, 'Enter your current password to change your email.', 'BAD_PASSWORD', {
+        currentPassword: [input.currentPassword ? 'Your current password is incorrect.' : 'Enter your current password to change your email.'],
+      });
+    }
+  }
   await tx(async (client) => {
-    await query('UPDATE users SET full_name = $2, organization = $3 WHERE id = $1', [user.id, input.fullName, input.organization], client);
-    await audit(client, req, { action: 'account.update', entity: 'user', entityId: user.id, summary: 'Updated profile' });
+    await query(
+      'UPDATE users SET full_name = $2, organization = $3, email = coalesce($4, email) WHERE id = $1',
+      [user.id, input.fullName, input.organization, changingEmail ? input.email : null],
+      client,
+    );
+    await audit(client, req, {
+      action: 'account.update',
+      entity: 'user',
+      entityId: user.id,
+      summary: changingEmail ? `Updated profile and changed the sign-in email to ${input.email}` : 'Updated profile',
+    });
   });
   res.json({ user: await loadSessionUser(user.id) });
 });

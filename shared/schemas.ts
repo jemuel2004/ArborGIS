@@ -169,6 +169,9 @@ export type LoginInput = z.input<typeof loginSchema>;
 export const profileSchema = z.object({
   fullName: requiredText('Full name', 2, 120),
   organization: optionalText(160),
+  /** The sign-in email. Changing it asks for the current password. */
+  email: emailSchema.optional(),
+  currentPassword: z.string().max(128).optional(),
 });
 export type ProfileInput = z.input<typeof profileSchema>;
 
@@ -187,9 +190,27 @@ export type PasswordChangeInput = z.input<typeof passwordChangeSchema>;
 
 export const deleteAccountSchema = z.object({ password: z.string().min(1, 'Enter your password').max(128) });
 
+/** An administrator's edit of someone's account: any of these, alone or together. */
 export const userUpdateSchema = z
-  .object({ role: z.enum(ROLES).optional(), isActive: z.boolean().optional() })
-  .refine((v) => v.role !== undefined || v.isActive !== undefined, 'Nothing to update');
+  .object({
+    fullName: requiredText('Full name', 2, 120).optional(),
+    email: emailSchema.optional(),
+    organization: optionalText(160).optional(),
+    role: z.enum(ROLES).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to update');
+/** The "Edit details" form in Admin Panel → Users & roles. */
+export const userDetailsSchema = z.object({
+  fullName: requiredText('Full name', 2, 120),
+  email: emailSchema,
+  organization: optionalText(160),
+});
+/** An administrator sets a password they choose for someone; by default the person must replace it at sign-in. */
+export const userPasswordSchema = z.object({
+  password: passwordSchema,
+  mustChange: z.boolean().default(true),
+});
 /** An administrator adds an account (usually a staff member); it gets a temporary password. */
 export const userCreateSchema = z.object({
   fullName: requiredText('Full name', 2, 120),

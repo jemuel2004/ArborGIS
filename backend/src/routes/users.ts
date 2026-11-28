@@ -4,7 +4,7 @@
  */
 import { Router } from 'express';
 import { ROLE_LABELS, ROLES, type Role } from '../../../shared/constants.js';
-import { idParam, userCreateSchema, userListQuerySchema, userUpdateSchema } from '../../../shared/schemas.js';
+import { idParam, userCreateSchema, userListQuerySchema, userPasswordSchema, userUpdateSchema } from '../../../shared/schemas.js';
 import type { AdminUser, UserList, UserSummary } from '../../../shared/types.js';
 import { maybeOne, one, query, tx } from '../db/pool.js';
 import { audit, notify } from '../services/audit.js';
@@ -115,38 +115,57 @@ async function assertNotLastAdmin(userId: number): Promise<void> {
   if (row.n === 0) throw conflict('At least one active administrator is required. Make someone else an administrator first.');
 }
 
-/** Changes a role and/or activates or deactivates an account. */
+/**
+ * Changes someone's details (name, sign-in email, organisation), role and/or status. Administrators change their own
+ * details under My account (where a new email needs their password); their own role and status only another
+ * administrator can change.
+ */
 usersRouter.patch('/:id', async (req, res) => {
   const actor = currentUser(req);
   const id = idParam.parse(req.params.id);
   const input = userUpdateSchema.parse(req.body);
-  const target = await maybeOne<{ id: number; role: Role; isActive: boolean; fullName: string }>(
-    `SELECT u.id, u.role, u.is_active AS "isActive", u.full_name AS "fullName" FROM users u WHERE u.id = $1 AND ${NOT_DELETED}`,
+  const target = await maybeOne<{ id: number; role: Role; isActive: boolean; fullName: string; email: string; organization: string | null }>(
+    `SELECT u.id, u.role, u.is_active AS "isActive", u.full_name AS "fullName", u.email, u.organization
+       FROM users u WHERE u.id = $1 AND ${NOT_DELETED}`,
     [id],
   );
   if (!target) throw notFound('User');
+  const self = id === actor.id;
   const changingRole = input.role !== undefined && input.role !== target.role;
   const deactivating = input.isActive === false && target.isActive;
-  if (id === actor.id && (changingRole || deactivating)) {
+  const changingEmail = input.email !== undefined && input.email !== target.email;
+  if (self && (changingRole || deactivating)) {
     throw conflict('You cannot change your own role or deactivate your own account. Ask another administrator.');
   }
+  if (self && changingEmail) throw conflict('Change your own email under Settings → Profile, where it asks for your password.');
   const losesAdmin = target.role === 'admin' && ((changingRole && input.role !== 'admin') || deactivating);
   if (losesAdmin) await assertNotLastAdmin(id);
 
+  const changes: string[] = [];
+  if (input.fullName !== undefined && input.fullName !== target.fullName) changes.push(`name ${target.fullName} → ${input.fullName}`);
+  if (changingEmail) changes.push(`email ${target.email} → ${input.email}`);
+  if (input.organization !== undefined && input.organization !== target.organization) changes.push(`organisation ${target.organization ?? '–'} → ${input.organization ?? '–'}`);
+  if (changingRole) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[input.role!]}`);
+  if (input.isActive !== undefined && input.isActive !== target.isActive) changes.push(input.isActive ? 'reactivated' : 'deactivated');
+
   await tx(async (client) => {
-    await query(`UPDATE users SET role = coalesce($2, role), is_active = coalesce($3, is_active) WHERE id = $1`, [id, input.role ?? null, input.isActive ?? null], client);
+    await query(
+      `UPDATE users SET full_name = coalesce($2, full_name), email = coalesce($3, email),
+              organization = CASE WHEN $4 THEN $5 ELSE organization END,
+              role = coalesce($6, role), is_active = coalesce($7, is_active)
+        WHERE id = $1`,
+      [id, input.fullName ?? null, input.email ?? null, input.organization !== undefined, input.organization ?? null, input.role ?? null, input.isActive ?? null],
+      client,
+    );
     // A deactivated account is signed out everywhere at once.
     if (deactivating) await revokeUserSessions(id, undefined, client);
-    const changes: string[] = [];
-    if (changingRole) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[input.role!]}`);
-    if (input.isActive !== undefined && input.isActive !== target.isActive) changes.push(input.isActive ? 'reactivated' : 'deactivated');
     if (!changes.length) return;
     await audit(client, req, {
       action: changingRole ? 'user.role' : 'user.update',
       entity: 'user',
       entityId: id,
       summary: `${target.fullName}: ${changes.join(', ')}`,
-      meta: { ...input, previousRole: target.role },
+      meta: { ...input, previousRole: target.role, previousEmail: changingEmail ? target.email : undefined },
     });
     if (changingRole) {
       await notify(client, [id], {
@@ -156,6 +175,36 @@ usersRouter.patch('/:id', async (req, res) => {
         link: '/account?tab=access',
       });
     }
+    if (changingEmail) {
+      await notify(client, [id], {
+        kind: 'user.email',
+        title: 'Your sign-in email was changed',
+        body: `An administrator changed the email you sign in with to ${input.email}.`,
+        link: '/account',
+      });
+    }
+  });
+  res.json({ user: await loadUser(id) });
+});
+
+/** Sets a password the administrator chose; by default the person must replace it at the next sign-in. */
+usersRouter.post('/:id/password', async (req, res) => {
+  const actor = currentUser(req);
+  const id = idParam.parse(req.params.id);
+  if (id === actor.id) throw conflict('Change your own password under Settings → Password.');
+  const input = userPasswordSchema.parse(req.body);
+  const target = await maybeOne<{ fullName: string }>(`SELECT u.full_name AS "fullName" FROM users u WHERE u.id = $1 AND ${NOT_DELETED}`, [id]);
+  if (!target) throw notFound('User');
+  const hash = await hashPassword(input.password);
+  await tx(async (client) => {
+    await query('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1', [id, hash, input.mustChange], client);
+    await revokeUserSessions(id, undefined, client);
+    await audit(client, req, {
+      action: 'user.password_set',
+      entity: 'user',
+      entityId: id,
+      summary: `Set a new password for ${target.fullName}${input.mustChange ? ' (to be replaced at the next sign-in)' : ''}`,
+    });
   });
   res.json({ user: await loadUser(id) });
 });

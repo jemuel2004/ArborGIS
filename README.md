@@ -153,9 +153,14 @@ table under **Admin Panel → Users & roles → Roles & permissions**. An automa
 
 - **Add staff member** – creates the account with a temporary password, shown once. At the first sign-in the person
   must choose their own password and accept the privacy notice themselves; until then the API refuses everything else.
+- **Edit details** – name, sign-in email and organisation; when the email changes, the person is notified.
 - **Change role** – shows exactly what the person gains and loses before you confirm; they are notified, and the new
   role applies to their very next request.
-- **Issue a temporary password**, **Sign out everywhere**, **Deactivate / Reactivate**.
+- **Change password** – generate a temporary password (recommended), or type one you agreed on, optionally asking them
+  to choose their own at the next sign-in. Either way their old password stops working and every session ends.
+- **Sign out everywhere**, **Deactivate / Reactivate**.
+- Everyone, administrators included, changes their own name, organisation and **sign-in email** under
+  **My account / Settings → Profile** (a new email asks for the current password) and their password under **Password**.
 - Safeguards: nobody changes their own role or deactivates themselves, there is always at least one active
   administrator, and every change is recorded in the audit log.
 
