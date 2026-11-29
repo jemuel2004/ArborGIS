@@ -100,6 +100,18 @@ to sign up for each is **Continue with GitHub**.
    No environment variables are needed: `VITE_API_URL` stays empty because the API is reached through the
    website's own address.
 3. Click **Deploy**. When it finishes, open the address Vercel shows (for example `https://arborgis.vercel.app`).
+4. Open the project's **Settings → Build and Deployment → Node.js Version** and choose **24.x**, the version the
+   API runs on Render (`.node-version`) and the one `engines` in `package.json` allows. With another version
+   there, every build log starts with *"Warning: Due to "engines" … the Node.js Version defined in your Project
+   Settings will not apply"* and the project shows **Node.js Version Override**.
+
+Connect each repository to **one** Vercel project. A second project on the same repository builds every push again
+and, without the right settings, fails – GitHub then marks the commit with a red ✗ even though the website is fine.
+Delete such extra projects (**Settings → General → Delete Project**).
+
+The build commands in `vercel.json` start with `unset npm_config_cache_dir …`: since October 2026 Vercel's build
+machines set that variable, which npm does not know, and every `npm` command would print
+*npm warn Unknown env config "cache-dir"*. Removing it changes nothing else.
 
 ## Step 4 – Connect the two
 
