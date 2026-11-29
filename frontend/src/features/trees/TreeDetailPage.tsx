@@ -222,7 +222,7 @@ export default function TreeDetailPage() {
             )}
             {p.canEdit && <LinkButton to={paths.treeEdit(t.id)} icon={<Pencil />}>Edit</LinkButton>}
             {canReport && (
-              <LinkButton to={paths.newIncident(t.code)} variant="ghost" icon={<TriangleAlert />}>
+              <LinkButton to={paths.newIncident(t)} variant="ghost" icon={<TriangleAlert />}>
                 Report
               </LinkButton>
             )}

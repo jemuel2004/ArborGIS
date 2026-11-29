@@ -82,6 +82,8 @@ function slugify(title: string): string {
     title
       .normalize('NFKD')
       .replace(/[̀-ͯ]/g, '')
+      // Apostrophes join their word ("Mindoro’s" → "mindoros", not "mindoro-s").
+      .replace(/['’ʼ]/g, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')

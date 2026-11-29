@@ -21,6 +21,7 @@ import { errorMessage } from '@/services/api';
 import { usePaths } from '@/lib/area';
 import { todayIso } from '@/lib/format';
 import { apiFieldErrors, zodErrors } from '@/lib/forms';
+import { locationFromParams } from '@/lib/location';
 import { submitOrQueue } from '@/services/offline';
 
 export default function IncidentFormPage() {
@@ -32,7 +33,8 @@ export default function IncidentFormPage() {
   const [type, setType] = useState<IncidentType | null>(null);
   const [severity, setSeverity] = useState<IncidentSeverity>('medium');
   const [description, setDescription] = useState('');
-  const [location, setLocation] = useState<PickedLocation | null>(null);
+  // Reporting from a tree's page starts at the tree's location; it can still be moved on the map.
+  const [location, setLocation] = useState<PickedLocation | null>(() => locationFromParams(params));
   const [occurredOn, setOccurredOn] = useState(todayIso());
   const [treeCode, setTreeCode] = useState(params.get('tree') ?? '');
   const [hideIdentity, setHideIdentity] = useState(false);

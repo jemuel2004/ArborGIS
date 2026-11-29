@@ -604,6 +604,20 @@ describe('sites, incidents, events & content', () => {
     assert.ok(upd.data.incident.resolvedAt);
     const otherUser = await makeUser('contributor');
     assert.equal((await otherUser.client.get(`/api/incidents/${id}`)).status, 404);
+
+    // Lists: the reporter sees their own reports (My incident reports); staff without the right to see anonymous
+    // reporters still get the full list, with the reporter hidden.
+    const mine = await contributor.client.get('/api/incidents?mine=true&page=1&pageSize=20');
+    assert.equal(mine.status, 200, 'a contributor can list their own reports');
+    assert.ok((mine.data.items as { id: number }[]).some((i) => i.id === id));
+    assert.ok(mine.data.total >= 1);
+    const staffList = await monitor.client.get('/api/incidents?pageSize=50');
+    assert.equal(staffList.status, 200, 'a field monitor can list incidents');
+    const listed = (staffList.data.items as { id: number; reporter: unknown }[]).find((i) => i.id === id);
+    assert.ok(listed, 'the report is in the staff list');
+    assert.equal(listed.reporter, null, 'an anonymous reporter stays hidden in the list');
+    assert.equal((await expert.client.get('/api/incidents?status=open')).status, 200);
+    assert.deepEqual((await otherUser.client.get('/api/incidents')).data.items, [], 'others see none of these reports');
   });
 
   test('event registration respects capacity', async () => {
@@ -630,7 +644,7 @@ describe('sites, incidents, events & content', () => {
 
   test('articles and announcements: drafts stay hidden until an administrator publishes them', async () => {
     const created = await expert.client.post('/api/articles', {
-      title: `Draft announcement ${RUN}`,
+      title: `The DENR’s draft announcement ${RUN}`,
       summary: 'A test summary for the announcement.',
       body: 'This is the body of the draft announcement with enough words.',
       category: 'announcement',
@@ -638,6 +652,7 @@ describe('sites, incidents, events & content', () => {
     assert.equal(created.status, 201);
     assert.equal(created.data.status, 'draft');
     const slug = created.data.slug as string;
+    assert.match(slug, /^the-denrs-draft-announcement-/, 'an apostrophe joins its word in the address');
     const id = created.data.id as number;
     const publicList = async () => ((await anon.get('/api/articles?category=announcement')).data.items as { id: number }[]).map((a) => a.id);
     assert.equal((await anon.get(`/api/articles/${slug}`)).status, 404);
@@ -648,7 +663,7 @@ describe('sites, incidents, events & content', () => {
     await setStatus('articles', id);
     assert.equal((await anon.get(`/api/articles/${slug}`)).data.article.status, 'published');
     assert.ok((await publicList()).includes(id));
-    const edit = { title: `Draft announcement ${RUN}`, summary: 'Changed summary text here.', body: 'Changed body of the announcement with enough words.', category: 'announcement' };
+    const edit = { title: `The DENR’s draft announcement ${RUN}`, summary: 'Changed summary text here.', body: 'Changed body of the announcement with enough words.', category: 'announcement' };
     assert.equal((await expert.client.put(`/api/articles/${id}`, edit)).status, 403, 'published content changes need an administrator');
     assert.equal((await admin.client.put(`/api/articles/${id}`, edit)).status, 200);
     assert.equal((await anon.get(`/api/articles/${slug}`)).data.article.summary, 'Changed summary text here.', 'edits show on the public site');

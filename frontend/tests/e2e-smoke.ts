@@ -5,7 +5,8 @@
  *    errors (including CSP and CORS violations), failed requests to the web app or the API, horizontal overflow,
  *    and any link into the Admin Panel.
  *  - Access: a visitor opening /admin is asked to log in; a contributor (registered by the test, deleted at the
- *    end) stays on the portal and is refused by /admin and the admin API; an administrator lands on the dashboard.
+ *    end) stays on the portal, can open their own account pages, and is refused by /admin and the admin API; an
+ *    administrator lands on the dashboard.
  *  - Every Admin Panel module and account page, as the administrator.
  *  - Publishing: a new species is a draft that visitors cannot see; after Publish it is public, edits show up
  *    publicly, and after Unpublish it is gone again.
@@ -171,13 +172,13 @@ async function main() {
     ['identify', '/identify'],
     ['tree-detail', `/trees/${tree?.id ?? 1}`],
     ['sites', '/sites'],
-    ['site-detail', `/sites/${site?.id ?? 1}`],
+    ...(site ? ([['site-detail', `/sites/${site.id}`]] as [string, string][]) : []),
     ['conservation', '/conservation'],
     ['recommend', '/conservation?tab=recommend'],
     ['calendar', '/conservation?tab=calendar'],
     ['registry', '/conservation?tab=registry'],
     ['events', '/events'],
-    ['event-detail', `/events/${event?.id ?? 1}`],
+    ...(event ? ([['event-detail', `/events/${event.id}`]] as [string, string][]) : []),
     ['news', '/news'],
     ['announcements', '/news?category=announcement'],
     ['article', `/news/${article?.slug ?? 'how-to-measure-a-tree'}`],
@@ -260,8 +261,8 @@ async function loadAdminPages(
   const incident = (await call<{ items: { id: number }[] }>(page, 'GET', '/api/incidents?pageSize=1')).body?.items[0]?.id;
   const tree = pending ?? fallback.tree ?? 1;
   const species = fallback.species ?? 1;
-  const site = fallback.site ?? 1;
-  const event = fallback.event ?? 1;
+  // Detail pages only for records that exist: a database without planting sites or events skips them.
+  const { site, event } = fallback;
   return [
     ['admin-dashboard', '/admin'],
     ['admin-review', '/admin/review'],
@@ -283,12 +284,20 @@ async function loadAdminPages(
     ['admin-article-edit', `/admin/articles/${fallback.article ?? 'how-to-measure-a-tree'}/edit`],
     ['admin-events', '/admin/events'],
     ['admin-event-new', '/admin/events/new'],
-    ['admin-event-detail', `/admin/events/${event}`],
-    ['admin-event-edit', `/admin/events/${event}/edit`],
+    ...(event
+      ? ([
+          ['admin-event-detail', `/admin/events/${event}`],
+          ['admin-event-edit', `/admin/events/${event}/edit`],
+        ] as [string, string][])
+      : []),
     ['admin-sites', '/admin/sites'],
     ['admin-site-new', '/admin/sites/new'],
-    ['admin-site-detail', `/admin/sites/${site}`],
-    ['admin-site-edit', `/admin/sites/${site}/edit`],
+    ...(site
+      ? ([
+          ['admin-site-detail', `/admin/sites/${site}`],
+          ['admin-site-edit', `/admin/sites/${site}/edit`],
+        ] as [string, string][])
+      : []),
     ['admin-layers', '/admin/layers'],
     ['admin-map', '/admin/map'],
     ['admin-reports', '/admin/reports'],
@@ -348,6 +357,18 @@ async function accessChecks(browser: Browser) {
     for (const p of forbidden) {
       const { status } = await call(cpage, 'GET', p);
       check(status === 403, `contributor got ${status} from ${p}`);
+    }
+    // The contributor's own pages – these run queries the administrator's never do (e.g. "my reports only").
+    for (const [name, route] of [
+      ['contributor-account', '/account'],
+      ['contributor-records', '/account/records'],
+      ['contributor-reports', '/account/reports'],
+      ['contributor-contribute', '/contribute'],
+      ['contributor-report', '/report'],
+    ] as const) {
+      current = name;
+      await cpage.goto(`${BASE}${route}`, { waitUntil: 'networkidle' });
+      check((await cpage.getByText('Something went wrong').count()) === 0, `${route} shows an error`);
     }
   } finally {
     const del = await call(cpage, 'DELETE', '/api/account', { password });
@@ -484,7 +505,17 @@ async function publishingChecks(browser: Browser) {
     .catch(() => false);
   check(shown, 'the new profile photo does not appear in the sidebar');
   await page.screenshot({ path: path.join(OUT, 'desktop-light-settings-photo.png') });
-  check((await call(page, 'DELETE', '/api/account/avatar')).status === 200, 'could not remove the test profile photo');
+  // Remove it the way a person does, so the page itself forgets the picture.
+  await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  const photoGone = await page
+    .locator('aside img[src*="/uploads/"]')
+    .first()
+    .waitFor({ state: 'detached', timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  check(photoGone, 'the profile photo is still shown after removing it');
+  check((await call<{ user: { avatarUrl: string | null } }>(page, 'GET', '/api/auth/me')).body?.user.avatarUrl == null, 'the profile photo was not removed');
 
   // System logo: upload and crop in Branding; the header logo must change, then the default comes back.
   current = 'system-logo';
@@ -503,7 +534,16 @@ async function publishingChecks(browser: Browser) {
     .catch(() => false);
   check(logoShown, 'the uploaded logo does not appear in the sidebar');
   await page.screenshot({ path: path.join(OUT, 'desktop-light-settings-logo.png') });
-  check((await call(page, 'DELETE', '/api/branding/logo')).status === 200, 'could not restore the default logo');
+  await page.getByRole('button', { name: 'Use default' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Use default' }).click();
+  const defaultBack = await page
+    .locator('aside img[src*="/uploads/"]')
+    .first()
+    .waitFor({ state: 'detached', timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  check(defaultBack, 'the uploaded logo is still shown after choosing the default');
+  check((await call<{ logoUrl: string | null }>(page, 'GET', '/api/config')).body?.logoUrl === null, 'the default logo was not restored');
 
   current = 'logout';
   await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' });
@@ -605,11 +645,14 @@ async function interactionChecks(browser: Browser) {
     });
     check(registered, 'service worker did not register');
     await opage.reload({ waitUntil: 'networkidle' }); // page is now controlled and reference data cached
+    // The first species listed online (the list is alphabetical, so it depends on the catalog).
+    const firstSpecies = await publicData<{ items: { commonName: string }[] }>('/api/species');
+    const expected = firstSpecies.items[0]?.commonName ?? 'Narra';
     await octx.setOffline(true);
     await opage.goto(`${BASE}/species`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
     await opage.waitForTimeout(1500);
     check((await opage.locator('[data-app-shell]').count()) === 1, 'app shell did not load offline');
-    check((await opage.getByRole('link', { name: /Narra/ }).count()) > 0, 'cached species list not shown offline');
+    check((await opage.getByRole('link', { name: expected }).count()) > 0, `cached species list not shown offline (${expected} missing)`);
     await opage.screenshot({ path: path.join(OUT, 'mobile-light-offline.png') });
     await octx.close();
   }

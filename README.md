@@ -269,7 +269,9 @@ npm run test:e2e
 The browser test opens every Public Portal page as a visitor and every Admin Panel page as the administrator, at
 desktop, tablet and phone sizes in light and dark themes. It fails on console errors (including CSP and CORS
 violations), failed requests, horizontal overflow or Admin Panel links on public pages, and it checks the access rules
-(visitor, contributor, administrator), the publish → public → unpublish flow, signing out and the offline app shell.
+(visitor, contributor – including the contributor's own account pages – and administrator), the publish → public →
+unpublish flow, profile photo and logo changes, signing out and the offline app shell. Detail pages of planting sites
+and events are skipped when the database has none.
 Set `E2E_API_URL` when the API runs on another address, as in production.
 
 ## Deployment

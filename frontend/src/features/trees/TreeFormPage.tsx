@@ -11,7 +11,6 @@ import {
   type LocationSource,
   type TreeOrigin,
 } from '@shared/constants';
-import { isInPhilippines } from '@shared/geo';
 import { treeCreateSchema } from '@shared/schemas';
 import type { NearbyTree } from '@shared/types';
 import { PhotoPicker, type PickedPhoto } from '@/components/domain/PhotoPicker';
@@ -27,16 +26,11 @@ import { useManage } from '@/hooks/auth';
 import { usePaths } from '@/lib/area';
 import { todayIso } from '@/lib/format';
 import { apiFieldErrors, asNumber, zodErrors } from '@/lib/forms';
+import { locationFromParams } from '@/lib/location';
 import { submitOrQueue } from '@/services/offline';
 import { useSites, useSpeciesOptions } from '@/services/queries';
 import { emptyMeasurement, measurementPayload } from './measurement';
 import { MeasurementEditor } from './MeasurementEditor';
-
-function initialLocation(params: URLSearchParams): PickedLocation | null {
-  const lat = Number(params.get('lat'));
-  const lng = Number(params.get('lng'));
-  return params.get('lat') && params.get('lng') && isInPhilippines(lat, lng) ? { lat, lng, source: 'map' } : null;
-}
 
 /** Record a tree: Public Portal → Contribute (anyone signed in), or Admin Panel → Tree records (with staff-only fields). */
 export default function TreeFormPage() {
@@ -50,7 +44,7 @@ export default function TreeFormPage() {
   const sites = useSites();
   const speciesOptions = useSpeciesOptions();
 
-  const [location, setLocation] = useState<PickedLocation | null>(() => initialLocation(params));
+  const [location, setLocation] = useState<PickedLocation | null>(() => locationFromParams(params));
   const [speciesId, setSpeciesId] = useState<number | null>(() => Number(params.get('speciesId')) || null);
   const [unknown, setUnknown] = useState(false);
   const [suggestedName, setSuggestedName] = useState('');

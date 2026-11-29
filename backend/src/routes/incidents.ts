@@ -35,7 +35,6 @@ incidentsRouter.get('/', async (req, res) => {
   const user = currentUser(req);
   const q = incidentListQuerySchema.parse(req.query);
   const p = new Params();
-  const cols = incidentColumns(user, p);
   const where: string[] = [];
   if (!can(user.role, 'incidents.view') || q.mine) where.push(`i.reporter_id = ${p.add(user.id)}`);
   if (q.assignedToMe) where.push(`i.assigned_to = ${p.add(user.id)}`);
@@ -44,7 +43,10 @@ incidentsRouter.get('/', async (req, res) => {
   if (q.type) where.push(`i.type = ${p.add(q.type)}`);
   if (q.severity) where.push(`i.severity = ${p.add(q.severity)}`);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const total = await one<{ n: number }>(`SELECT count(*)::int AS n FROM incidents i ${whereSql}`, p.values);
+  // The count gets only the filter's parameters: PostgreSQL refuses a parameter the statement does not use.
+  const total = await one<{ n: number }>(`SELECT count(*)::int AS n FROM incidents i ${whereSql}`, [...p.values]);
+  // The columns may add a parameter of their own (who sees an anonymous reporter), so they come after the count.
+  const cols = incidentColumns(user, p);
   const items = await query<IncidentSummary>(
     `SELECT ${cols} ${INCIDENT_FROM} ${whereSql}
       ORDER BY (i.status IN ('submitted', 'verified', 'in_progress')) DESC,

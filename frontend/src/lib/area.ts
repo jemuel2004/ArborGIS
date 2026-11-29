@@ -39,7 +39,9 @@ export function pathsFor(area: Area) {
     event: (id: number) => (admin ? `/admin/events/${id}` : `/events/${id}`),
     incidents: admin ? '/admin/incidents' : '/account/reports',
     incident: (id: number) => (admin ? `/admin/incidents/${id}` : `/account/reports/${id}`),
-    newIncident: (treeCode?: string) => `${admin ? '/admin/incidents/new' : '/report'}${qs({ tree: treeCode })}`,
+    /** Report an incident; from a tree's page, about that tree and starting at its location. */
+    newIncident: (tree?: { code: string; latitude: number; longitude: number }) =>
+      `${admin ? '/admin/incidents/new' : '/report'}${qs({ tree: tree?.code, lat: tree?.latitude.toFixed(6), lng: tree?.longitude.toFixed(6) })}`,
     article: (slug: string) => `/news/${slug}`,
   };
 }
