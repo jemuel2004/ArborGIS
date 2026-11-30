@@ -36,14 +36,20 @@ export function SyncStatus() {
   return (
     <Link
       to="/account?tab=offline"
-      className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-2 shadow-xs hover:bg-hover"
+      className="flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-[12px] font-medium text-ink-2 shadow-xs hover:bg-hover pointer-coarse:min-h-10"
       title={online ? 'Records waiting to upload' : 'You are offline – new records are saved on this device'}
     >
       {online ? <CloudUpload className="size-3.5 text-accent-ink" aria-hidden /> : <WifiOff className="size-3.5 text-warning-ink" aria-hidden />}
-      <span>
-        {!online ? 'Offline' : 'Syncing'}
-        {pending + failed > 0 && ` · ${pending + failed}`}
-      </span>
+      {/* On phones only the icon and the number fit in the header; the word stays for screen readers. */}
+      <span className="max-sm:sr-only">{!online ? 'Offline' : 'Syncing'}</span>
+      {pending + failed > 0 && (
+        <span className="tabular">
+          <span className="max-sm:hidden" aria-hidden>
+            ·{' '}
+          </span>
+          {pending + failed}
+        </span>
+      )}
     </Link>
   );
 }

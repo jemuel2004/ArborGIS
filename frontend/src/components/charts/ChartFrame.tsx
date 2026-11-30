@@ -59,7 +59,7 @@ export function ChartFrame({
                   title={v === 'chart' ? 'Chart' : 'Table'}
                   onClick={() => setView(v)}
                   className={cn(
-                    'grid size-7 place-items-center rounded-[5px] transition-colors',
+                    'grid size-7 place-items-center rounded-[5px] transition-colors pointer-coarse:size-9',
                     view === v ? 'bg-subtle text-ink' : 'text-ink-3 hover:text-ink',
                   )}
                 >

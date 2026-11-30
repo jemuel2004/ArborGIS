@@ -56,7 +56,7 @@ export default function SitesAdminPage() {
                 header: 'Site',
                 cell: (s) => (
                   <span className="block min-w-0">
-                    <Link to={`/admin/sites/${s.id}`} className="block truncate font-medium text-ink hover:text-accent-ink">
+                    <Link to={`/admin/sites/${s.id}`} className="-my-1.5 block truncate py-1.5 font-medium text-ink hover:text-accent-ink">
                       {s.name}
                     </Link>
                     <span className="block truncate text-[12.5px] text-ink-3">

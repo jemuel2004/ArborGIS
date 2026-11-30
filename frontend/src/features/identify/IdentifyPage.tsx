@@ -225,7 +225,7 @@ function CandidateCard({ c }: { c: KeyCandidate }) {
       </Link>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <Link to={`/species/${s.id}`} className="text-[15px] font-semibold text-ink hover:text-accent-ink">
+          <Link to={`/species/${s.id}`} className="-mx-1.5 -my-1.5 px-1.5 py-1.5 text-[15px] font-semibold text-ink hover:text-accent-ink">
             {s.commonName}
           </Link>
           {c.answered > 0 && (
@@ -267,7 +267,7 @@ function CandidateCard({ c }: { c: KeyCandidate }) {
           </ul>
         )}
         {user && (
-          <Link to={`/contribute?speciesId=${s.id}&idMethod=key`} className="mt-2 inline-block text-[12.5px] font-medium text-accent-ink hover:underline">
+          <Link to={`/contribute?speciesId=${s.id}&idMethod=key`} className="-mb-2 inline-block py-2 text-[12.5px] font-medium text-accent-ink hover:underline">
             Record a tree as {s.commonName} →
           </Link>
         )}

@@ -6,6 +6,8 @@ import { Spinner } from './Spinner';
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
+// To hide a button on small screens pass `max-sm:hidden` (or `max-md:hidden`, …): a plain `hidden` loses to the
+// `inline-flex` below in the generated CSS, so `hidden sm:inline-flex` would leave the button visible everywhere.
 const base =
   'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 const variants: Record<ButtonVariant, string> = {
@@ -15,8 +17,9 @@ const variants: Record<ButtonVariant, string> = {
   danger: 'bg-danger text-white shadow-xs hover:bg-danger-hover',
   soft: 'bg-accent-soft text-accent-ink hover:bg-accent-line/60',
 };
+// Small buttons grow to 40px on touch screens, so they are easy to tap with a finger.
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-[13px] [&_svg]:size-4',
+  sm: 'h-8 px-3 text-[13px] [&_svg]:size-4 pointer-coarse:h-10',
   md: 'h-10 px-4 text-sm [&_svg]:size-[18px]',
   lg: 'h-12 px-5 text-[15px] [&_svg]:size-5',
 };
@@ -87,7 +90,7 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function IconButton({ label, icon, variant = 'ghost', size = 'md', className, type, ...rest }: IconButtonProps) {
-  const dim = { sm: 'size-8 [&_svg]:size-4', md: 'size-10 [&_svg]:size-[18px]', lg: 'size-12 [&_svg]:size-5' }[size];
+  const dim = { sm: 'size-8 [&_svg]:size-4 pointer-coarse:size-10', md: 'size-10 [&_svg]:size-[18px]', lg: 'size-12 [&_svg]:size-5' }[size];
   return (
     <button
       type={type ?? 'button'}

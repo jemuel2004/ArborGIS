@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
-import { Menu as MenuIcon, Plus } from 'lucide-react';
+import { Menu as MenuIcon, Plus, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { LinkButton } from '@/components/ui/Button';
+import { IconButton, LinkButton } from '@/components/ui/Button';
 import { cn } from '@/components/ui/cn';
 import { Drawer } from '@/components/ui/Modal';
 import { LoadingPage } from '@/components/ui/States';
@@ -55,7 +55,7 @@ const FOOTER_GROUPS: { title: string; links: { to: string; label: string }[] }[]
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   cn(
-    'rounded-md px-3 py-2 text-[14px] font-medium transition-colors',
+    'rounded-md px-3 py-2 text-[14px] font-medium transition-colors pointer-coarse:py-2.5',
     isActive ? 'bg-accent-soft text-accent-ink' : 'text-ink-2 hover:bg-hover hover:text-ink',
   );
 
@@ -73,10 +73,10 @@ function PublicFooter() {
         {FOOTER_GROUPS.map((group) => (
           <div key={group.title}>
             <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">{group.title}</h2>
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-2 space-y-0.5">
               {group.links.map((link) => (
                 <li key={link.to}>
-                  <Link to={link.to} className="text-[13.5px] text-ink-2 underline-offset-2 hover:text-ink hover:underline">
+                  <Link to={link.to} className="inline-block py-1 text-[13.5px] text-ink-2 underline-offset-2 hover:text-ink hover:underline pointer-coarse:py-2">
                     {link.label}
                   </Link>
                 </li>
@@ -85,7 +85,7 @@ function PublicFooter() {
           </div>
         ))}
       </div>
-      <div className="border-t border-line">
+      <div className="border-t border-line pb-[env(safe-area-inset-bottom)]">
         <p className="mx-auto max-w-[1400px] px-4 py-4 text-[12.5px] text-ink-3 sm:px-6 lg:px-8">
           © {new Date().getFullYear()} ArborGIS contributors · Map data © OpenStreetMap contributors
         </p>
@@ -99,8 +99,9 @@ function MobileMenu({ onClose }: { onClose: () => void }) {
   const signOut = useSignOut();
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center px-5">
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 pl-5 pr-3">
         <Logo onClick={onClose} />
+        <IconButton label="Close menu" icon={<X />} onClick={onClose} />
       </div>
       <div className="px-4 pb-3">
         <QuickSearch onDone={onClose} />
@@ -182,12 +183,13 @@ export function PublicLayout() {
 
   return (
     <AreaContext.Provider value="public">
-      <div data-public-portal data-app-shell className="flex h-dvh flex-col overflow-hidden bg-canvas">
+      {/* The side padding keeps everything clear of the notch on phones held sideways (the viewport uses viewport-fit=cover). */}
+      <div data-public-portal data-app-shell className="flex h-dvh flex-col overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <a href="#main" className="sr-only z-[1100] rounded-md bg-accent px-3 py-2 text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
           Skip to content
         </a>
         <header className="no-print z-40 shrink-0 border-b border-line bg-surface/95 backdrop-blur">
-          <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-3 sm:h-16 sm:px-6 lg:px-8">
+          <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-3 sm:h-16 sm:px-6 lg:px-8 short:h-12">
             <Logo compact />
             <nav aria-label="Main" className="ml-6 hidden items-center gap-0.5 lg:flex">
               {PUBLIC_NAV.map((item) => (
@@ -196,7 +198,8 @@ export function PublicLayout() {
                 </NavLink>
               ))}
             </nav>
-            <div className="ml-auto flex items-center gap-1.5">
+            {/* Nothing in this row may shrink: squeezed, the menu button would become too narrow to tap. */}
+            <div className="ml-auto flex items-center gap-1 sm:gap-1.5 [&>*]:shrink-0">
               <QuickSearch className="hidden w-60 xl:block" />
               <ThemeToggle />
               {user ? (
@@ -204,11 +207,11 @@ export function PublicLayout() {
                   <SyncStatus />
                   <NotificationsMenu />
                   {isStaff ? (
-                    <LinkButton to="/admin" size="sm" className="hidden sm:inline-flex">
+                    <LinkButton to="/admin" size="sm" className="max-sm:hidden">
                       Admin Panel
                     </LinkButton>
                   ) : (
-                    <LinkButton to="/contribute" size="sm" variant="primary" icon={<Plus />} className="hidden sm:inline-flex">
+                    <LinkButton to="/contribute" size="sm" variant="primary" icon={<Plus />} className="max-sm:hidden">
                       Record a tree
                     </LinkButton>
                   )}
@@ -219,7 +222,7 @@ export function PublicLayout() {
                   <LinkButton to="/login" size="sm" variant="ghost">
                     Login
                   </LinkButton>
-                  <LinkButton to="/register" size="sm" variant="primary" className="hidden sm:inline-flex">
+                  <LinkButton to="/register" size="sm" variant="primary" className="max-sm:hidden">
                     Join
                   </LinkButton>
                 </>

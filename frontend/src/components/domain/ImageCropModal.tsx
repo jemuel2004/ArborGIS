@@ -295,7 +295,7 @@ function Cropper({ file, shape, saveLabel, onCancel, onSave, onPickAnother, onBu
           type="button"
           aria-label="Zoom out"
           onClick={() => update(zoomTo(view, view.zoom / 1.2))}
-          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-10"
         >
           <ZoomOut className="size-4" />
         </button>
@@ -313,7 +313,7 @@ function Cropper({ file, shape, saveLabel, onCancel, onSave, onPickAnother, onBu
           type="button"
           aria-label="Zoom in"
           onClick={() => update(zoomTo(view, view.zoom * 1.2))}
-          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-10"
         >
           <ZoomIn className="size-4" />
         </button>
@@ -322,7 +322,7 @@ function Cropper({ file, shape, saveLabel, onCancel, onSave, onPickAnother, onBu
           aria-label="Reset crop"
           title="Reset"
           onClick={() => update({ zoom: 1, x: 0, y: 0 })}
-          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-10"
         >
           <RotateCcw className="size-4" />
         </button>

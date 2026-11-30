@@ -74,7 +74,7 @@ export function CoverCredit({ cover, className }: { cover: Pick<ArticleCover, 'c
       {cover.sourceUrl && (
         <>
           {cover.credit && ' · '}
-          <a href={cover.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 font-medium text-accent-ink hover:underline">
+          <a href={cover.sourceUrl} target="_blank" rel="noopener noreferrer" className="-my-2 inline-flex items-center gap-0.5 py-2 font-medium text-accent-ink hover:underline">
             Source
             <ExternalLink className="size-3" aria-hidden />
             <span className="sr-only">(opens in a new tab)</span>

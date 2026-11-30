@@ -66,7 +66,7 @@ export default function EventsAdminPage() {
                 header: 'Event',
                 cell: (e) => (
                   <span className="block min-w-0">
-                    <Link to={`/admin/events/${e.id}`} className="block truncate font-medium text-ink hover:text-accent-ink">
+                    <Link to={`/admin/events/${e.id}`} className="-my-1.5 block truncate py-1.5 font-medium text-ink hover:text-accent-ink">
                       {e.title}
                     </Link>
                     <span className="block truncate text-[12.5px] text-ink-3">{e.locationName}</span>

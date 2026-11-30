@@ -104,7 +104,7 @@ export function SpeciesCombobox({
             aria-label="Clear species"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onChange(null)}
-            className="grid size-7 place-items-center rounded text-ink-3 hover:bg-hover hover:text-ink"
+            className="grid size-7 place-items-center rounded text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-8"
           >
             <X className="size-4" />
           </button>

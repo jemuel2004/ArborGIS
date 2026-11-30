@@ -51,7 +51,7 @@ export default function MonitoringPage() {
                 {data.due.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                     <div className="min-w-0 flex-1">
-                      <Link to={`/admin/trees/${t.id}`} className="font-medium text-ink hover:text-accent-ink">
+                      <Link to={`/admin/trees/${t.id}`} className="-my-1.5 inline-block py-1.5 font-medium text-ink hover:text-accent-ink">
                         {t.species?.commonName ?? t.suggestedName ?? 'Unidentified tree'}
                       </Link>
                       <p className="text-[12.5px] text-ink-3">
@@ -75,7 +75,7 @@ export default function MonitoringPage() {
               {data.recent.map((m) => (
                 <li key={m.id} className="flex items-center gap-3 px-5 py-3">
                   <div className="min-w-0 flex-1">
-                    <Link to={`/admin/trees/${m.tree.id}`} className="text-[14px] font-medium text-ink hover:text-accent-ink">
+                    <Link to={`/admin/trees/${m.tree.id}`} className="-my-1.5 inline-block py-1.5 text-[14px] font-medium text-ink hover:text-accent-ink">
                       {m.tree.species?.commonName ?? 'Unidentified'} · {m.tree.code}
                     </Link>
                     <p className="text-[12.5px] text-ink-3">
@@ -110,7 +110,7 @@ export default function MonitoringPage() {
               <ul className="space-y-4">
                 {data.sitesNeedingCheck.map((s) => (
                   <li key={s.id}>
-                    <Link to={`/admin/sites/${s.id}`} className="text-[14px] font-medium text-ink hover:text-accent-ink">
+                    <Link to={`/admin/sites/${s.id}`} className="-my-1.5 inline-block py-1.5 text-[14px] font-medium text-ink hover:text-accent-ink">
                       {s.name}
                     </Link>
                     <p className="mb-1.5 text-[12.5px] text-ink-3">{s.lastCheckedOn ? `Last counted ${fmt.date(s.lastCheckedOn)}` : 'Never counted'}</p>

@@ -60,6 +60,8 @@ function HeroSearch() {
         <input
           id="home-search"
           type="search"
+          enterKeyHint="search"
+          autoComplete="off"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search a species – e.g. narra, molave, bakauan"
@@ -158,7 +160,7 @@ export default function HomePage() {
                   </li>
                 ))}
                 <li>
-                  <Link to="/statistics" className="inline-flex items-center gap-1 pb-0.5 text-[13px] font-medium text-accent-ink hover:underline">
+                  <Link to="/statistics" className="-my-2 inline-flex items-center gap-1 pb-2.5 pt-2 text-[13px] font-medium text-accent-ink hover:underline">
                     More statistics
                     <ArrowRight className="size-3.5" aria-hidden />
                   </Link>
@@ -186,7 +188,7 @@ export default function HomePage() {
                     </span>
                   </span>
                   <span>
-                    <span className="block text-[15.5px] font-semibold text-ink">{step.title}</span>
+                    <span className="block text-balance text-[15.5px] font-semibold text-ink">{step.title}</span>
                     <span className="mt-1 block text-[14px] leading-relaxed text-ink-2">{step.text}</span>
                   </span>
                 </Reveal>

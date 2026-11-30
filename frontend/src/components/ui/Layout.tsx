@@ -37,7 +37,7 @@ export function PageHeader({
         {back && (
           <Link
             to={back.to}
-            className="no-print mb-2 inline-flex items-center gap-1 rounded text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
+            className="no-print -ml-1 -mt-2 inline-flex min-h-9 items-center gap-1 rounded-md pl-1 pr-1.5 text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
           >
             <ChevronLeft className="size-4" aria-hidden />
             {back.label}

@@ -2,6 +2,8 @@
 @source '../';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Short screens – mostly phones held sideways – where a column of map buttons would not fit. */
+@custom-variant short (@media (max-height: 28rem));
 
 /* ── Design tokens ─────────────────────────────────────────────────────────────
    Neutral, warm surfaces; one forest-green accent. Chart & map palettes follow the
@@ -324,6 +326,10 @@
   input, textarea, select, button {
     font: inherit;
   }
+  /* Two quick taps on a control (the map's + button, a list of chips) never zoom the page; pinch-zoom still works. */
+  a, button, input, select, textarea, label, summary, [role='button'] {
+    touch-action: manipulation;
+  }
   input[type='number']::-webkit-inner-spin-button {
     opacity: 0.4;
   }
@@ -349,6 +355,19 @@
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+/* ── Touch screens ─────────────────────────────────────────────────────────────
+   iOS Safari zooms the whole page into a text field whose text is smaller than 16px as soon as it is tapped, and the
+   page stays zoomed afterwards: the map's buttons and panels end up off screen or under each other. On touch screens
+   every field therefore shows 16px text. Pinch-zoom stays available (the viewport never disables it). Unlayered, so
+   it outranks the text-size utilities of the components. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='image']),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 
@@ -568,6 +587,14 @@
 }
 .leaflet-bar a:hover {
   background: var(--hover) !important;
+}
+/* Zoom buttons big enough for a finger. */
+@media (pointer: coarse) {
+  .leaflet-bar a {
+    width: 40px !important;
+    height: 40px !important;
+    line-height: 40px !important;
+  }
 }
 .leaflet-bar a.leaflet-disabled {
   color: var(--ink-3) !important;

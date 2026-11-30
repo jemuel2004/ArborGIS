@@ -82,7 +82,7 @@ export function PhotoPicker({
                     onChange(photos.filter((x) => x.id !== p.id));
                   }}
                   aria-label="Remove photo"
-                  className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75"
+                  className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/55 text-white hover:bg-black/75 pointer-coarse:size-9"
                 >
                   <X className="size-4" />
                 </button>
@@ -92,7 +92,7 @@ export function PhotoPicker({
                 <select
                   value={p.part}
                   onChange={(e) => onChange(photos.map((x) => (x.id === p.id ? { ...x, part: e.target.value as PhotoPart } : x)))}
-                  className="h-8 w-full rounded-md border border-line bg-surface px-2 text-[12.5px] text-ink"
+                  className="h-8 w-full rounded-md border border-line bg-surface px-2 text-[12.5px] text-ink pointer-coarse:h-10"
                 >
                   {PHOTO_PARTS.map((part) => (
                     <option key={part} value={part}>

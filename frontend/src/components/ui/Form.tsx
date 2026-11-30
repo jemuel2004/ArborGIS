@@ -2,6 +2,7 @@ import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttribu
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { cn } from './cn';
 
+// On touch screens fields show 16px text instead (styles/index.css), so iOS does not zoom in when one is tapped.
 const control =
   'w-full rounded-md border border-line bg-surface px-3 text-[14px] text-ink shadow-xs transition-[border-color,box-shadow] placeholder:text-ink-3 hover:border-line-strong focus:border-accent focus:outline-none focus:ring-3 focus:ring-[color:var(--ring)] disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger/25';
 
@@ -108,7 +109,10 @@ export function Checkbox({ label, description, className, id, ref, ...rest }: Ch
   const auto = useId();
   const inputId = id ?? auto;
   return (
-    <label htmlFor={inputId} className={cn('group flex cursor-pointer items-start gap-2.5', rest.disabled && 'cursor-not-allowed opacity-60', className)}>
+    <label
+      htmlFor={inputId}
+      className={cn('group flex cursor-pointer items-start gap-2.5 py-0.5 pointer-coarse:py-2', rest.disabled && 'cursor-not-allowed opacity-60', className)}
+    >
       <span className="relative mt-0.5 grid size-[18px] shrink-0 place-items-center">
         <input
           ref={ref}
@@ -171,7 +175,7 @@ export function ChipGroup<T extends string>({
             onClick={() => onChange(active ? value.filter((v) => v !== o.value) : multiple ? [...value, o.value] : [o.value])}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-              size === 'sm' ? 'px-2.5 py-1 text-[12.5px]' : 'px-3 py-1.5 text-[13px]',
+              size === 'sm' ? 'px-2.5 py-1 text-[12.5px] pointer-coarse:min-h-9' : 'px-3 py-1.5 text-[13px] pointer-coarse:min-h-10',
               active
                 ? 'border-accent bg-accent-soft font-medium text-accent-ink'
                 : disabled
@@ -218,18 +222,24 @@ export function SearchInput({
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
       <input
         type="search"
+        enterKeyHint="search"
+        autoComplete="off"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        // The list filters while typing; on a phone the search key just closes the keyboard so the results show.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && window.matchMedia('(pointer: coarse)').matches) e.currentTarget.blur();
+        }}
         placeholder={placeholder}
         aria-label={label}
-        className={cn(control, 'h-10 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden')}
+        className={cn(control, 'h-10 pl-9 pr-10 [&::-webkit-search-cancel-button]:hidden')}
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+          className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
         >
           <X className="size-4" />
         </button>

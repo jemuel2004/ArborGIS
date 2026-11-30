@@ -377,7 +377,7 @@ export default function TreeDetailPage() {
                     {toDms(t.latitude, 'N', 'S')} · {toDms(t.longitude, 'E', 'W')}
                   </p>
                   <a
-                    className="inline-block font-medium text-accent-ink hover:underline"
+                    className="-my-2 inline-block py-2 font-medium text-accent-ink hover:underline"
                     href={`https://www.google.com/maps/dir/?api=1&destination=${t.latitude},${t.longitude}`}
                     target="_blank"
                     rel="noopener noreferrer"

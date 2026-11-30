@@ -121,7 +121,7 @@ export default function ArticlesAdminPage() {
                       <ArticleThumb article={a} sizes="64px" compact />
                     </span>
                     <span className="block min-w-0">
-                      <Link to={`/admin/articles/${a.slug}/edit`} className="block truncate font-medium text-ink hover:text-accent-ink">
+                      <Link to={`/admin/articles/${a.slug}/edit`} className="-my-1.5 block truncate py-1.5 font-medium text-ink hover:text-accent-ink">
                         {a.title}
                       </Link>
                       <span className="block truncate text-[12.5px] text-ink-3">{a.summary}</span>

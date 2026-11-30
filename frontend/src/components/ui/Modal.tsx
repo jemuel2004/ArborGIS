@@ -71,7 +71,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="-mr-2 -mt-1 grid size-8 shrink-0 place-items-center rounded-md text-ink-3 transition-colors hover:bg-hover hover:text-ink"
+              className="-mr-2 -mt-1 grid size-8 shrink-0 place-items-center rounded-md text-ink-3 transition-colors hover:bg-hover hover:text-ink pointer-coarse:size-10"
             >
               <X className="size-[18px]" />
             </button>
@@ -93,7 +93,7 @@ interface DrawerProps {
   className?: string;
 }
 
-/** Off-canvas panel (navigation on small screens, bottom sheets). */
+/** Off-canvas panel (navigation on small screens, bottom sheets). It keeps clear of the notch and the home indicator. */
 export function Drawer({ open, onClose, label, side = 'left', children, className }: DrawerProps) {
   const { ref, mounted } = useAnimatedDialog(open);
   return (
@@ -110,8 +110,8 @@ export function Drawer({ open, onClose, label, side = 'left', children, classNam
       className={cn(
         'max-h-none max-w-none border-line bg-surface p-0 shadow-lg',
         side === 'left'
-          ? 'dialog-drawer-left m-0 h-dvh w-[min(20rem,88vw)] border-r'
-          : 'dialog-drawer-bottom mx-0 mb-0 mt-auto max-h-[85dvh] w-full rounded-t-2xl border-t',
+          ? 'dialog-drawer-left m-0 h-dvh w-[min(20rem,88vw)] border-r pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)]'
+          : 'dialog-drawer-bottom mx-0 mb-0 mt-auto max-h-[85dvh] w-full rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)]',
         className,
       )}
     >

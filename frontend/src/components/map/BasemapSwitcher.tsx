@@ -18,7 +18,7 @@ export function BasemapSwitcher({ value, onChange, className }: { value: Basemap
           aria-checked={value === id}
           onClick={() => onChange(id)}
           className={cn(
-            'rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors',
+            'rounded-md px-2.5 py-1.5 text-[12.5px] font-medium transition-colors pointer-coarse:py-2.5',
             value === id ? 'bg-accent text-on-accent' : 'text-ink-2 hover:bg-hover hover:text-ink',
           )}
         >

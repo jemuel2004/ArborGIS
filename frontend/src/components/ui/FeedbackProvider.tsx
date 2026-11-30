@@ -69,7 +69,7 @@ function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) =
         type="button"
         onClick={() => onDismiss(item.id)}
         aria-label="Dismiss notification"
-        className="-mr-0.5 grid size-6 shrink-0 place-items-center rounded text-ink-3 transition-colors hover:bg-hover hover:text-ink"
+        className="-my-1 -mr-1.5 grid size-8 shrink-0 place-items-center rounded-md text-ink-3 transition-colors hover:bg-hover hover:text-ink"
       >
         <X className="size-4" />
       </button>
@@ -119,7 +119,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         <div
           aria-live="polite"
           aria-atomic="false"
-          className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-2 p-4 sm:items-end sm:p-6"
+          className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-[1000] flex flex-col items-center gap-2 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-end sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
         >
           {toasts.map((t) => (
             <Toast key={t.id} item={t} onDismiss={dismiss} />

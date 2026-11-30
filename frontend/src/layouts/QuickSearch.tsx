@@ -29,11 +29,14 @@ export function QuickSearch({ className, onDone }: { className?: string; onDone?
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
       <input
         type="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        spellCheck={false}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder={admin ? 'Find species or tree code' : 'Search species or tree code'}
         aria-label="Search species or tree code"
-        className="h-9 w-full rounded-md border border-line bg-subtle pl-9 pr-3 text-[13.5px] text-ink placeholder:text-ink-3 transition-[border-color,box-shadow,background-color] focus:border-accent focus:bg-surface focus:outline-none focus:ring-3 focus:ring-[color:var(--ring)]"
+        className="h-9 w-full rounded-md border border-line bg-subtle pl-9 pr-3 text-[13.5px] text-ink placeholder:text-ink-3 transition-[border-color,box-shadow,background-color] focus:border-accent focus:bg-surface focus:outline-none focus:ring-3 focus:ring-[color:var(--ring)] pointer-coarse:h-10"
       />
     </form>
   );

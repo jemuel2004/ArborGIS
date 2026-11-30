@@ -459,7 +459,7 @@ export default function MapPage() {
         <button
           type="button"
           onClick={() => setSelected(null)}
-          className="-ml-1 mb-3 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[13px] font-medium text-accent-ink hover:bg-accent-soft"
+          className="-ml-1.5 mb-2 inline-flex min-h-9 items-center gap-1 rounded-md px-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-soft"
         >
           <ChevronLeft className="size-4" aria-hidden /> All {cluster.length} trees here
         </button>
@@ -553,52 +553,65 @@ export default function MapPage() {
   }
 
   return (
-    <div className="relative h-full min-h-[480px] w-full overflow-hidden">
+    <div className="relative h-full min-h-64 w-full overflow-hidden">
       <div ref={ref} className="absolute inset-0 z-0" role="application" aria-label="Map of recorded trees" />
 
-      {/* Top-left: place search and status */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-[500] flex flex-col gap-2 sm:right-auto sm:w-[22rem]">
-        <PlaceSearch onPick={(r) => {
-          if (!map) return;
-          if (r.bbox) map.fitBounds([[r.bbox[1], r.bbox[0]], [r.bbox[3], r.bbox[2]]], { maxZoom: 16 });
-          else map.setView([r.lat, r.lng], 15);
-        }} />
+      {/*
+        Top-left column: place search, the rapid-assessment banner and the loading status, stacked so they never cover
+        each other. On phones the items below the search keep clear of the toolbar on the right. Above the panels, so
+        the search results are never hidden behind them. While a side panel is open on a narrow screen (a tablet, a
+        phone held sideways) the column narrows to the space left of the panel instead of covering it.
+      */}
+      <div
+        className={cn(
+          'pointer-events-none absolute inset-x-3 top-3 z-[700] flex flex-col gap-2 sm:right-auto',
+          panelBody ? 'sm:w-[min(22rem,calc(100%-28.5rem))]' : 'sm:w-[22rem]',
+        )}
+      >
+        <PlaceSearch
+          onPick={(r) => {
+            if (!map) return;
+            if (r.bbox) map.fitBounds([[r.bbox[1], r.bbox[0]], [r.bbox[3], r.bbox[2]]], { maxZoom: 16 });
+            else map.setView([r.lat, r.lng], 15);
+            // Keyboard users continue on the map (arrow keys pan it); no on-screen keyboard opens for it.
+            map.getContainer().focus({ preventScroll: true });
+          }}
+        />
+        {assessLabel && can('records.assess') && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-warning-ink/30 bg-warning-soft py-1.5 pl-4 pr-1.5 text-[13px] text-warning-ink shadow-md max-sm:mr-14">
+            <Info className="size-4 shrink-0" aria-hidden />
+            <span className="flex-1 py-1">
+              Rapid assessment <strong>{assessLabel}</strong>: tap a tree and choose its condition.
+            </span>
+            <button
+              type="button"
+              className="min-h-9 shrink-0 rounded-md px-2.5 font-semibold underline hover:bg-warning-ink/10"
+              onClick={() =>
+                setParams(
+                  (p) => {
+                    const n = new URLSearchParams(p);
+                    n.delete('assess');
+                    return n;
+                  },
+                  { replace: true },
+                )
+              }
+            >
+              Finish
+            </button>
+          </div>
+        )}
         {(points.isFetching || points.data?.truncated) && (
-          <div className="pointer-events-auto w-fit rounded-full bg-surface/95 px-3 py-1 text-[12px] text-ink-2 shadow-md">
+          <div role="status" className="pointer-events-auto w-fit rounded-full bg-surface/95 px-3 py-1 text-[12px] text-ink-2 shadow-md max-sm:mr-14">
             {points.isFetching ? 'Loading trees…' : 'Showing the first 30,000 trees – refine the filters to see more.'}
           </div>
         )}
       </div>
 
-      {assessLabel && can('records.assess') && (
-        <div className="absolute inset-x-3 top-16 z-[500] mx-auto flex max-w-md items-center gap-3 rounded-lg border border-warning-ink/30 bg-warning-soft px-4 py-2.5 text-[13px] text-warning-ink shadow-md sm:top-3">
-          <Info className="size-4 shrink-0" aria-hidden />
-          <span className="flex-1">
-            Rapid assessment <strong>{assessLabel}</strong>: tap a tree and choose its condition.
-          </span>
-          <button
-            type="button"
-            className="font-semibold underline"
-            onClick={() =>
-              setParams(
-                (p) => {
-                  const n = new URLSearchParams(p);
-                  n.delete('assess');
-                  return n;
-                },
-                { replace: true },
-              )
-            }
-          >
-            Finish
-          </button>
-        </div>
-      )}
-
       {addMode && (
-        <div className="absolute inset-x-3 bottom-6 z-[500] mx-auto flex w-fit items-center gap-3 rounded-full bg-ink px-4 py-2 text-[13px] text-canvas shadow-lg">
-          <MapPin className="size-4" aria-hidden /> Tap the map where the tree stands
-          <button type="button" onClick={() => setAddMode(false)} className="rounded-full bg-canvas/15 px-2 py-0.5 font-medium hover:bg-canvas/25">
+        <div className="absolute inset-x-3 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-[500] mx-auto flex w-fit items-center gap-3 rounded-full bg-ink py-1.5 pl-4 pr-1.5 text-[13px] text-canvas shadow-lg">
+          <MapPin className="size-4 shrink-0" aria-hidden /> Tap the map where the tree stands
+          <button type="button" onClick={() => setAddMode(false)} className="min-h-8 shrink-0 rounded-full bg-canvas/15 px-3 font-medium hover:bg-canvas/25 pointer-coarse:min-h-9">
             Cancel
           </button>
         </div>
@@ -606,9 +619,9 @@ export default function MapPage() {
 
       {/* A one-time tip for first-time users; it goes away after the first tap on a tree or group. */}
       {showTip && !panelBody && !addMode && !assessLabel && (
-        <div className="absolute bottom-6 left-3 right-16 z-[500] flex animate-slide-up items-center gap-3 rounded-2xl bg-surface/95 px-4 py-2.5 text-[13px] text-ink shadow-lg ring-1 ring-line backdrop-blur sm:left-1/2 sm:right-auto sm:w-max sm:max-w-[34rem] sm:-translate-x-1/2">
+        <div className="absolute bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-3 right-16 z-[500] flex animate-slide-up items-center gap-3 rounded-2xl bg-surface/95 py-2 pl-4 pr-2 text-[13px] text-ink shadow-lg ring-1 ring-line backdrop-blur sm:left-1/2 sm:right-auto sm:w-max sm:max-w-[34rem] sm:-translate-x-1/2">
           <Hand className="size-4 shrink-0 text-accent-ink" aria-hidden />
-          <span className="flex-1">
+          <span className="flex-1 py-0.5">
             Tap a <strong>green circle with a number</strong> to list the trees there, or tap a <strong>tree</strong> to see it.
           </span>
           <button
@@ -617,15 +630,24 @@ export default function MapPage() {
               setShowTip(false);
               rememberTipSeen();
             }}
-            className="shrink-0 rounded-md px-2 py-1 font-semibold text-accent-ink hover:bg-accent-soft"
+            className="min-h-9 shrink-0 rounded-md px-3 font-semibold text-accent-ink hover:bg-accent-soft pointer-coarse:min-h-10"
           >
             Got it
           </button>
         </div>
       )}
 
-      {/* Right toolbar */}
-      <div className="absolute right-3 top-[4.5rem] z-[500] flex flex-col gap-2 sm:top-3">
+      {/*
+        Right toolbar. On phones an open panel (a bottom sheet) would cover its lower buttons, so it steps aside until the
+        panel is closed; on wider screens the panel opens beside it. On short screens (a phone held sideways) the buttons
+        form rows of three, because a single column would be taller than the map; there it also steps aside for a panel.
+      */}
+      <div
+        className={cn(
+          'absolute right-3 top-[4.5rem] z-[500] flex flex-col gap-2 sm:top-3 short:w-[9.25rem] short:flex-row short:flex-wrap short:justify-end',
+          panelBody && 'max-sm:hidden short:hidden',
+        )}
+      >
         <ToolButton label="Filters" active={panel === 'filters'} badge={filterCount} onClick={() => togglePanel('filters')} icon={<Filter />} />
         <ToolButton label="Layers" active={panel === 'layers'} onClick={() => togglePanel('layers')} icon={<Layers />} />
         <ToolButton label="Spatial analysis" active={panel === 'tools'} onClick={() => togglePanel('tools')} icon={<PenTool />} />
@@ -648,13 +670,17 @@ export default function MapPage() {
         )}
       </div>
 
-      {/* Side panel (desktop) / bottom sheet (mobile) */}
+      {/*
+        Side panel (wider screens) / bottom sheet (phones). A flex column: the title bar stays put and only the body
+        scrolls, always within the panel's own height, so its last button can be scrolled fully into view. On phones the
+        body also keeps clear of the home indicator.
+      */}
       {panelBody && (
         <section
           aria-label={panelTitle}
-          className="absolute inset-x-0 bottom-0 z-[600] max-h-[62%] animate-slide-up overflow-hidden rounded-t-xl border border-line bg-surface shadow-lg sm:inset-x-auto sm:bottom-auto sm:right-[4.25rem] sm:top-3 sm:max-h-[calc(100%-1.5rem)] sm:w-[23rem] sm:animate-scale-in sm:rounded-xl"
+          className="absolute inset-x-0 bottom-0 z-[600] flex max-h-[62%] animate-slide-up flex-col overflow-hidden rounded-t-xl border border-line bg-surface shadow-lg sm:inset-x-auto sm:bottom-auto sm:right-[4.25rem] sm:top-3 sm:max-h-[calc(100%-1.5rem)] sm:w-[23rem] sm:animate-scale-in sm:rounded-xl"
         >
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line py-2 pl-4 pr-2">
             <h2 className="truncate text-[14.5px] font-semibold text-ink">{panelTitle}</h2>
             <button
               type="button"
@@ -665,12 +691,12 @@ export default function MapPage() {
                 setPanel(null);
                 setDrawMode(null);
               }}
-              className="grid size-8 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+              className="grid size-9 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink pointer-coarse:size-10"
             >
               <X className="size-[18px]" />
             </button>
           </div>
-          <div className="max-h-[calc(62dvh-3.5rem)] overflow-y-auto p-4 sm:max-h-[calc(100dvh-12rem)]">{panelBody}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">{panelBody}</div>
         </section>
       )}
     </div>
@@ -711,14 +737,37 @@ interface PlaceResult {
   bbox: [number, number, number, number] | null;
 }
 
+/**
+ * Place search on the map. A search field with a search key on phone keyboards and no autofill bar; after a search the
+ * phone keyboard closes so the results are not hidden behind it. The list closes on Escape or a tap anywhere else.
+ */
 function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<PlaceResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const open = results !== null || error !== null;
+  const close = () => {
+    setResults(null);
+    setError(null);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) {
+        setResults(null);
+        setError(null);
+      }
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (q.trim().length < 2) return;
+    if (window.matchMedia('(pointer: coarse)').matches) input.current?.blur();
     setLoading(true);
     setError(null);
     try {
@@ -732,25 +781,61 @@ function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
     }
   };
   return (
-    <div className="pointer-events-auto">
+    <div
+      ref={root}
+      className="pointer-events-auto"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          close();
+          input.current?.focus();
+        }
+      }}
+    >
       <form onSubmit={(e) => void submit(e)} role="search" className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
         <input
+          ref={input}
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
-            if (!e.target.value) setResults(null);
+            if (!e.target.value) close();
           }}
           placeholder="Search a place (e.g. Los Baños)"
           aria-label="Search a place"
-          className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-10 text-[14px] text-ink shadow-md placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-3 focus:ring-[color:var(--ring)]"
+          className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-11 text-[14px] text-ink shadow-md placeholder:text-ink-3 focus:border-accent focus:outline-none focus:ring-3 focus:ring-[color:var(--ring)] [&::-webkit-search-cancel-button]:hidden"
         />
-        {loading && <span className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin rounded-full border-2 border-ink-3 border-t-transparent" aria-label="Searching" />}
+        {loading ? (
+          <span className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin rounded-full border-2 border-ink-3 border-t-transparent" aria-label="Searching" />
+        ) : (
+          q && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => {
+                setQ('');
+                close();
+                input.current?.focus();
+              }}
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+            >
+              <X className="size-4" />
+            </button>
+          )
+        )}
       </form>
-      {(results || error) && (
-        <ul className="mt-1.5 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg">
-          {error && <li className="px-3 py-2 text-[13px] text-danger-ink">{error}</li>}
-          {results?.length === 0 && <li className="px-3 py-2 text-[13px] text-ink-3">No places found in the Philippines.</li>}
+      <p className="sr-only" aria-live="polite">
+        {results ? (results.length ? `${results.length} ${results.length === 1 ? 'place' : 'places'} found` : 'No places found') : ''}
+      </p>
+      {open && (
+        <ul className="mt-1.5 max-h-[min(18rem,45dvh)] overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface py-1 shadow-lg">
+          {error && <li className="px-3 py-2.5 text-[13px] text-danger-ink">{error}</li>}
+          {results?.length === 0 && <li className="px-3 py-2.5 text-[13px] text-ink-3">No places found in the Philippines.</li>}
           {results?.map((r) => (
             <li key={`${r.lat},${r.lng},${r.name}`}>
               <button
@@ -759,9 +844,9 @@ function PlaceSearch({ onPick }: { onPick: (r: PlaceResult) => void }) {
                   onPick(r);
                   setResults(null);
                 }}
-                className="flex w-full items-start gap-2 px-3 py-2 text-left text-[13px] text-ink hover:bg-hover"
+                className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-[13.5px] text-ink hover:bg-hover"
               >
-                <MapPin className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
+                <MapPin className="size-4 shrink-0 text-ink-3" aria-hidden />
                 <span className="line-clamp-2">{r.name}</span>
               </button>
             </li>

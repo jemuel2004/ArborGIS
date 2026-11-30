@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ExternalLink, LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from '@shared/constants';
 import { can } from '@shared/permissions';
@@ -215,7 +215,7 @@ function ProfileCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
             onClick={out}
             aria-label="Logout"
             title="Logout"
-            className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[#ff8f84]"
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[#ff8f84] pointer-coarse:size-10"
           >
             <LogOut className="size-4" />
           </button>
@@ -225,7 +225,18 @@ function ProfileCard({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
   );
 }
 
-function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed?: boolean; onToggle?: () => void; onNavigate?: () => void }) {
+function Sidebar({
+  collapsed = false,
+  onToggle,
+  onNavigate,
+  onClose,
+}: {
+  collapsed?: boolean;
+  onToggle?: () => void;
+  onNavigate?: () => void;
+  /** Shown as a close button when the sidebar opens as a drawer on smaller screens. */
+  onClose?: () => void;
+}) {
   const { user } = useAuth();
   return (
     <div data-side-role={user?.role} className="relative flex h-full flex-col overflow-hidden bg-[var(--side-bg)] text-[var(--side-fg)]">
@@ -253,9 +264,19 @@ function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed?: bool
             onClick={onToggle}
             aria-label="Collapse sidebar"
             title="Collapse sidebar"
-            className="grid size-8 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[var(--side-fg)]"
+            className="grid size-8 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[var(--side-fg)] pointer-coarse:size-10"
           >
             <PanelLeftClose className="size-[18px]" />
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation"
+            className="grid size-10 shrink-0 place-items-center rounded-lg text-[var(--side-muted)] transition-colors hover:bg-[var(--side-hover)] hover:text-[var(--side-fg)]"
+          >
+            <X className="size-5" />
           </button>
         )}
       </div>
@@ -303,7 +324,8 @@ export function AdminLayout() {
     });
   return (
     <AreaContext.Provider value="admin">
-      <div data-admin-panel data-app-shell className="flex h-dvh overflow-hidden bg-canvas">
+      {/* The side padding keeps everything clear of the notch on phones held sideways (the viewport uses viewport-fit=cover). */}
+      <div data-admin-panel data-app-shell className="flex h-dvh overflow-hidden bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <a href="#main" className="sr-only z-[1100] rounded-md bg-accent px-3 py-2 text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
           Skip to content
         </a>
@@ -317,23 +339,23 @@ export function AdminLayout() {
           <Sidebar collapsed={collapsed} onToggle={toggle} />
         </aside>
         <Drawer open={navOpen} onClose={() => setNavOpen(false)} label="Admin navigation" className="border-0 bg-[var(--side-bg)]">
-          <Sidebar onNavigate={() => setNavOpen(false)} />
+          <Sidebar onNavigate={() => setNavOpen(false)} onClose={() => setNavOpen(false)} />
         </Drawer>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="no-print sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-canvas/85 px-3 backdrop-blur-md sm:h-16 sm:px-5">
+          <header className="no-print sticky top-0 z-40 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-canvas/85 px-3 backdrop-blur-md sm:h-16 sm:px-5 short:h-12">
             <button
               type="button"
               onClick={() => setNavOpen(true)}
               aria-label="Open admin navigation"
-              className="grid size-10 place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink lg:hidden"
+              className="grid size-10 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-hover hover:text-ink lg:hidden"
             >
               <MenuIcon className="size-5" />
             </button>
             <Logo to="/admin" className="lg:hidden" compact />
             <QuickSearch className="ml-2 hidden max-w-md flex-1 md:block" />
-            <div className="ml-auto flex items-center gap-1">
-              <LinkButton to="/" size="sm" variant="ghost" icon={<ExternalLink />} className="hidden sm:inline-flex">
+            <div className="ml-auto flex items-center gap-0.5 sm:gap-1 [&>*]:shrink-0">
+              <LinkButton to="/" size="sm" variant="ghost" icon={<ExternalLink />} className="max-sm:hidden">
                 View site
               </LinkButton>
               <SyncStatus />
@@ -344,7 +366,7 @@ export function AdminLayout() {
               </div>
             </div>
           </header>
-          <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto outline-none">
+          <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] outline-none">
             <Suspense fallback={<LoadingPage />}>
               <Outlet />
             </Suspense>

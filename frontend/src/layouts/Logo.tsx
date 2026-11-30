@@ -73,7 +73,16 @@ export function Logo({
       <LogoMark />
       <span className="flex flex-col leading-none">
         <span className="flex items-center gap-1.5">
-          <span className={cn('text-[16px] font-semibold tracking-tight', tone === 'inverse' ? 'text-[var(--side-fg)]' : 'text-ink')}>ArborGIS</span>
+          {/* On the narrowest phones (under 360px) the compact logo is the mark alone, so the header buttons keep their room. */}
+          <span
+            className={cn(
+              'text-[16px] font-semibold tracking-tight',
+              tone === 'inverse' ? 'text-[var(--side-fg)]' : 'text-ink',
+              compact && 'max-[360px]:sr-only',
+            )}
+          >
+            ArborGIS
+          </span>
           {badge}
         </span>
         <span
